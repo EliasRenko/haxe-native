@@ -9,11 +9,17 @@ import SDLMixer.MIX_Track;
 
 @:allow(Sound)
 class Audio {
+    // Publics
+    public var app(get, null):App;
+
+    // Privates
+    private var __app:App;
     private var __mixer:RawPointer<MIX_Mixer>;
     private var __sounds:Array<Sound> = [];
 
     /** SDL_mixer must already be initialized. */
-    public function new() {
+    public function new(app:App) {
+        __app = app;
         __mixer = SDLMixer.createMixerDevice(SDLMixer.DEFAULT_PLAYBACK_DEVICE, null);
         if (__mixer == null) throw "Failed to create audio mixer: " + SDL.getError();
     }
@@ -83,5 +89,10 @@ class Audio {
 
     private function __removeSound(sound:Sound):Void {
         __sounds.remove(sound);
+    }
+
+    // Getters and setters
+    public function get_app():App {
+        return __app;
     }
 }

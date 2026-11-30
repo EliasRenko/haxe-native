@@ -5,7 +5,6 @@ import data.Vertices;
 import math.Matrix;
 
 class Transform {
-
 	// Publics
 	public var matrix(get, null):Matrix;
 	public var x(get, set):Float;

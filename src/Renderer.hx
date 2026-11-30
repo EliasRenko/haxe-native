@@ -1219,10 +1219,7 @@ class Renderer {
             __app.log.error(LogCategory.RENDERER, message);
             throw message;
         }
-        __app.log.debug(
-            LogCategory.RENDERER,
-            "Created framebuffer " + framebuffer.width + "x" + framebuffer.height
-        );
+		__app.log.debug(LogCategory.RENDERER, "Created framebuffer " + framebuffer.width + "x" + framebuffer.height);
     }
 
 	private function restoreFramebufferBinding():Void {
