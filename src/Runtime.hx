@@ -27,13 +27,13 @@ class Runtime {
     private static var __openFolderCallback:(Array<String>, Int) -> Void;
 
     // Publics
-    public var active(get, null):Bool;
+    public var running(get, null):Bool;
     public var frameCount(get, null):Int;
     public var vsync(get, set):Int;
     public var window(get, null):Window;
 
     // Privates
-    private var __active:Bool = false;
+    private var __running:Bool = false;
     private var __frameCount:Int = 0;
     private var __window:Window;
     private var __context:GLContext;
@@ -154,13 +154,13 @@ class Runtime {
     }
 
     public function release():Void {
-        __active = false;
+        __running = false;
     }
 
     public function run():Void {
-        __active = true;
+        __running = true;
 
-        while (__active) {
+        while (__running) {
             __frameCount++;
             
             // Handle events
@@ -345,7 +345,7 @@ class Runtime {
         while (SDL.pollEvent(event)) {
             // TODO: Handle various system events
             if (event.value.type == SDL.EVENT_QUIT) {
-                __active = false;
+                __running = false;
             } 
 
             if (event.value.type == SDL.EVENT_WINDOW_MAXIMIZED) {
@@ -353,7 +353,7 @@ class Runtime {
             }
 
             if (event.value.type == SDL.EVENT_WINDOW_CLOSE_REQUESTED) {
-                __active = false;
+                __running = false;
             }
             
             __handleSystemEvents(event);
@@ -373,7 +373,7 @@ class Runtime {
     private function __handleSystemEvents(event:Pointer<Event>):Void {
         switch (event.value.type) {
             case SDL_SystemEventType.QUIT:
-                __active = false;
+                __running = false;
             case SDL_SystemEventType.TERMINATING:
                 onTermination();
             case SDL_SystemEventType.LOW_MEMORY:
@@ -788,8 +788,8 @@ class Runtime {
     }
 
     // Getters and setters
-    private function get_active():Bool {
-        return __active;
+    private function get_running():Bool {
+        return __running;
     }
 
     private function get_frameCount():Int {
