@@ -4,7 +4,7 @@ import haxe.io.BytesData;
 import haxe.io.Bytes;
 import SDL;
 import Renderer;
-import Log;
+import Logger;
 import cpp.ConstCharStar;
 import cpp.RawPointer;
 import cpp.NativeArray;
@@ -47,12 +47,19 @@ class Runtime {
     public function new() {}
     
     public function init():Void {
+        #if debug
+        Logger.initialize(true);
+        #else
+        Logger.initialize(false);
+        #end
         // Set a custom log output function to handle SDL log messages
-        setLogOutputFunction(Function.fromStaticFunction(handleLogOutput));
+        #if cpp
+        Logger.setLogOutputFunction(Function.fromStaticFunction(handleLogOutput));
+        #end
 
         // Initialize SDL video
         if (!SDL.init(SDL.INIT_VIDEO)) {
-            logError(19, "Failed to initialize SDL video: " + SDL.getError());
+            Logger.logError(19, "Failed to initialize SDL video: " + SDL.getError());
             quit();
             return;
         }
@@ -63,14 +70,14 @@ class Runtime {
         // Initialize SDL audio and mixer
         #if !no_audio
         if (!SDL.init(SDL.INIT_AUDIO)) {
-            logError(19, "Failed to initialize SDL audio: " + SDL.getError());
+            Logger.logError(19, "Failed to initialize SDL audio: " + SDL.getError());
             quit();
             return;
         }
 
         if (!SDLMixer.init()) {
             var error = SDL.getError();
-            logError(19, "Failed to initialize SDL_mixer: " + error);
+            Logger.logError(19, "Failed to initialize SDL_mixer: " + error);
             quit();
             return;
         }
@@ -82,7 +89,7 @@ class Runtime {
         // Initialize SDL joystick
         #if !no_joystick
         if (!SDL.init(SDL.INIT_JOYSTICK)) {
-            logError(19, "Failed to initialize SDL joystick: " + SDL.getError());
+            Logger.logError(19, "Failed to initialize SDL joystick: " + SDL.getError());
             quit();
             return;
         }
@@ -94,7 +101,7 @@ class Runtime {
         // Initialize gamepad
         #if !no_gamepad
         if (!SDL.init(SDL.INIT_GAMEPAD)) {
-            logError(19, "Failed to initialize SDL gamepad: " + SDL.getError());
+            Logger.logError(19, "Failed to initialize SDL gamepad: " + SDL.getError());
             quit();
             return;
         }
@@ -106,7 +113,7 @@ class Runtime {
         #if !no_haptic
         // Initialize SDL haptic
         if (!SDL.init(SDL.INIT_HAPTIC)) {
-            logError(19, "Failed to initialize SDL haptic: " + SDL.getError());
+            Logger.logError(19, "Failed to initialize SDL haptic: " + SDL.getError());
             quit();
             return;
         }
@@ -123,7 +130,7 @@ class Runtime {
         // Create window
         __window = new Window(SDL.createWindow(WINDOW_TITLE, WINDOW_WIDTH, WINDOW_HEIGHT, SDL.WINDOW_OPENGL | SDL.WINDOW_RESIZABLE | SDL.WINDOW_INPUT_FOCUS )); // SDL.WINDOW_BORDERLESS
         if (__window.ptr == null) {
-            logError(19, "Failed to create window: " + SDL.getError());
+            Logger.logError(19, "Failed to create window: " + SDL.getError());
             quit();
             return;
         }
@@ -131,7 +138,7 @@ class Runtime {
         // Create OpenGL context
         __context = SDL.createContext(__window.ptr);
         if (__context == null) {
-            logError(19, "Failed to create OpenGL context: " + SDL.getError());
+            Logger.logError(19, "Failed to create OpenGL context: " + SDL.getError());
             quit();
             return;
         }
@@ -141,12 +148,12 @@ class Runtime {
         // Load OpenGL functions
         var gladResult = GL.gladLoadGLLoader(SDL.getProcAddress);
         if (gladResult == 0) {
-            logError(19, "Failed to load OpenGL functions");
+            Logger.logError(19, "Failed to load OpenGL functions");
             quit();
             return;
         }
         
-        logInfo(19, "[OpenGL] " + "OpenGL version: " + GL.version.major + "." + GL.version.minor + " has been loaded.");
+        Logger.logInfo(19, "[OpenGL] " + "OpenGL version: " + GL.version.major + "." + GL.version.minor + " has been loaded.");
         
         // The GL viewport is measured in drawable pixels, not logical window units.
         var pixelSize = __window.getWindowSizeInPixels();
@@ -211,7 +218,7 @@ class Runtime {
 
         var result = SDL.saveFile(path, dataPtr, dataSize);
         if (!result) {
-            logError(19, "Failed to save file: " + path + " - ERROR: " + SDL.getError());
+            Logger.logError(19, "Failed to save file: " + path + " - ERROR: " + SDL.getError());
         }
         return result;
     }
@@ -219,7 +226,7 @@ class Runtime {
 	public function copyFile(srcPath:String, destPath:String):Bool {
 		var result = SDL.copyFile(srcPath, destPath);
 		if (!result) {
-			logError(19, "Failed to copy file from " + srcPath + " to " + destPath + " - ERROR: " + SDL.getError());
+			Logger.logError(19, "Failed to copy file from " + srcPath + " to " + destPath + " - ERROR: " + SDL.getError());
 		}
 		return result;
 	}
@@ -694,40 +701,6 @@ class Runtime {
 
     // Clipboard event handler
     private function onClipboardUpdate(clipboardText:String):Void {}
-
-    // Log functions
-    // Priority hierarchy (low to high): TRACE (1) < VERBOSE (2) < DEBUG (3) < INFO (4) < WARN (5) < ERROR (6) < CRITICAL (7)
-    public function logTrace(category:Int, message:String):Void { SDL.logTrace(category, message); }
-    public function logVerbose(category:Int, message:String):Void { SDL.logVerbose(category, message); }
-    public function logDebug(category:Int, message:String):Void { SDL.logDebug(category, message); }
-    public function logInfo(category:Int, message:String):Void { SDL.logInfo(category, message); }
-    public function logWarn(category:Int, message:String):Void { SDL.logWarn(category, message); }
-    public function logError(category:Int, message:String):Void { SDL.logError(category, message); }
-    public function logCritical(category:Int, message:String):Void { SDL.logCritical(category, message); }
-
-    public function setLogOutputFunction(callback:cpp.Callable<SDL_LogOutputCallback>):Void { 
-        SDL.setLogOutputFunction(callback);
-    }
-
-    public function writeLogToDefaultOutput(category:Int, priority:Int, message:cpp.ConstCharStar):Void {
-        SDL.writeLogToDefaultOutput(category, priority, message);
-    }
-
-    public function restoreDefaultLogOutputFunction():Void {
-        SDL.restoreDefaultLogOutputFunction();
-    }
-
-    public function getLogPriority(category:Int):Int {
-        return SDL.getLogPriority(category);
-    }
-
-    public function setLogPriority(category:Int, priority:Int):Void {
-        SDL.setLogPriority(category, priority);
-    }
-
-    public function resetLogPriorities():Void {
-        SDL.resetLogPriorities();
-    }
 
     public function getLastSDLError():String {
         return SDL.getError();

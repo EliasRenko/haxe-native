@@ -1,6 +1,7 @@
 package;
 
 import Renderer;
+import Logger;
 import display.ScreenPass;
 
 class PostProcessing {
@@ -79,8 +80,8 @@ class PostProcessing {
         }
 
         if (activePass != null) {
-            __renderer.app.log.info(
-                Log.LogCategory.RENDERER,
+            Logger.logInfo(
+                Logger.LogCategory.RENDERER,
                 "Selected screen pass " + (__activePassIndex + 1) + "/" + __passes.length
                     + ": " + activePass.label
             );

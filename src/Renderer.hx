@@ -11,43 +11,16 @@ import data.TextureData;
 import data.Vertices;
 import data.AttributeInfo;
 import data.UniformInfo;
-import types.AttributeFormat.AttributeFormat;
-import types.UniformFormat.UniformFormat;
+import types.AttributeFormat;
+import types.UniformFormat;
 import ds.SlotArray;
 import GL;
-import Log;
+import Logger;
+import Logger.LogCategory;
 import math.Matrix;
 import ProgramInfo;
 import Texture;
-
-private typedef FramebufferTextureConfig = {
-    final attachment:Int;
-    final internalFormat:Int;
-    final format:Int;
-    final type:Int;
-}
-
-private typedef FramebufferTextureAttachment = {
-    final attachment:Int;
-    final texture:Texture;
-}
-
-private class Framebuffer {
-    public var fbo:UInt = 0;
-    public var textureConfigs:Array<FramebufferTextureConfig>;
-    public var textures:Array<FramebufferTextureAttachment> = [];
-    public var depthRenderbuffer:UInt = 0;
-    public var width:Int;
-    public var height:Int;
-    public var hasDepthRenderbuffer:Bool;
-
-	public function new(width:Int, height:Int, textureConfigs:Array<FramebufferTextureConfig>, useDepthRenderbuffer:Bool) {
-		this.width = width;
-		this.height = height;
-		this.textureConfigs = textureConfigs;
-		this.hasDepthRenderbuffer = useDepthRenderbuffer;
-	}
-}
+import Framebuffer;
 
 private typedef ShaderDefinition = {
     final name:String;
@@ -130,7 +103,7 @@ class Renderer {
 			var programInfo = createProgramInfo(definition.name, definition.vertexSource, definition.fragmentSource);
 		}
 
-        __app.log.info(LogCategory.RENDERER, "Renderer initialized with " + __programInfos.length + " shader programs");
+        Logger.logInfo(LogCategory.RENDERER, "Renderer initialized with " + __programInfos.length + " shader programs");
 
         setDepthTest(true);
         setDepthWrite(true);
@@ -179,7 +152,7 @@ class Renderer {
         }
         __programInfos = [];
 
-        __app.log.info(LogCategory.RENDERER, "Renderer cleanup complete");
+        Logger.logInfo(LogCategory.RENDERER, "Renderer cleanup complete");
     }
 
     // ===== PROGRAMS AND DRAWING =====
@@ -210,7 +183,7 @@ class Renderer {
 
             // If the uniform doesn't exist in the shader, log a warning and skip it
             if (uniformInfo == null) {
-				__app.log.warn(LogCategory.RENDERER, "Uniform '" + uniform.name + "' doesn't exist in shader");
+				Logger.logWarn(LogCategory.RENDERER, "Uniform '" + uniform.name + "' doesn't exist in shader");
                 continue;
             }
 
@@ -276,7 +249,7 @@ class Renderer {
         );
         initializeSamplerUnits(programInfo);
 
-        __app.log.info(LogCategory.RENDERER, "Created and registered ProgramInfo: " + name);
+        Logger.logInfo(LogCategory.RENDERER, "Created and registered ProgramInfo: " + name);
 
         __programInfos.push(programInfo);
         __diagnostics.livePrograms++;
@@ -824,7 +797,7 @@ class Renderer {
      */
     public function uploadTexture(textureData:TextureData):Texture {
         if (textureData == null) {
-            __app.log.error(LogCategory.RENDERER, "Cannot upload null texture data");
+            Logger.logError(LogCategory.RENDERER, "Cannot upload null texture data");
             return null;
         }
 
@@ -1216,10 +1189,10 @@ class Renderer {
         restoreFramebufferBinding();
         if (status != GL.FRAMEBUFFER_COMPLETE) {
             var message = "Framebuffer incomplete: " + getFramebufferStatusString(status);
-            __app.log.error(LogCategory.RENDERER, message);
+            Logger.logError(LogCategory.RENDERER, message);
             throw message;
         }
-		__app.log.debug(LogCategory.RENDERER, "Created framebuffer " + framebuffer.width + "x" + framebuffer.height);
+		Logger.logDebug(LogCategory.RENDERER, "Created framebuffer " + framebuffer.width + "x" + framebuffer.height);
     }
 
 	private function restoreFramebufferBinding():Void {
