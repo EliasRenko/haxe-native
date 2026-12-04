@@ -1,8 +1,6 @@
 package;
 
-#if !js
 import SDL;
-#end
 
 enum abstract LogPriority(Int) from Int to Int {
     var INVALID = -1;
@@ -63,15 +61,11 @@ class Logger {
     }
 
     public static function enablePriorityForCategory(category:Int, priority:Int):Void {
-        #if cpp
         SDL.setLogPriority(category, cast priority);
-        #end
     }
 
     public static function disablePriorityForCategory(category:Int):Void {
-        #if cpp
         SDL.setLogPriority(category, cast LogPriority.INVALID);
-        #end
     }
 
     public static function getLogPriority(category:Int):Int {
@@ -83,57 +77,41 @@ class Logger {
     }
 
     public static function resetLogPriorities():Void {
-        #if cpp
         SDL.resetLogPriorities();
-        #end
     }
 
     public static function logTrace(category:Int, message:String):Void {
-        #if cpp
         SDL.logTrace(category, message);
-        #end
         append("TRACE", category, message);
     }
 
     public static function logVerbose(category:Int, message:String):Void {
-        #if cpp
         SDL.logVerbose(category, message);
-        #end
         append("VERBOSE", category, message);
     }
 
     public static function logDebug(category:Int, message:String):Void {
-        #if cpp
         SDL.logDebug(category, message);
-        #end
         append("DEBUG", category, message);
     }
 
     public static function logInfo(category:Int, message:String):Void {
-        #if cpp
         SDL.logInfo(category, message);
-        #end
         append("INFO", category, message);
     }
 
     public static function logWarn(category:Int, message:String):Void {
-        #if cpp
         SDL.logWarn(category, message);
-        #end
         append("WARN", category, message);
     }
 
     public static function logError(category:Int, message:String):Void {
-        #if cpp
         SDL.logError(category, message);
-        #end
         append("ERROR", category, message);
     }
 
     public static function logCritical(category:Int, message:String):Void {
-        #if cpp
         SDL.logCritical(category, message);
-        #end
         append("CRITICAL", category, message);
     }
 
@@ -143,9 +121,6 @@ class Logger {
         var line = "[" + priority + "] [" + getCategoryName(category) + "] " + message;
         __logHistory += line + "\n";
         if (onMessage != null) onMessage(line);
-        #if !cpp
-        haxe.Log.trace(line);
-        #end
     }
 
     private static function getCategoryName(category:Int):String {
@@ -165,7 +140,6 @@ class Logger {
         }
     }
 
-#if cpp
     public static function setLogOutputFunction(callback:cpp.Callable<SDL_LogOutputCallback>):Void { 
         SDL.setLogOutputFunction(callback);
     }
@@ -177,7 +151,6 @@ class Logger {
     public static function restoreDefaultLogOutputFunction():Void {
         SDL.restoreDefaultLogOutputFunction();
     }
-#end
 
     private static function get_logHistory():String {
         return __logHistory;

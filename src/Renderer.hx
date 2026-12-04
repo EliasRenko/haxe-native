@@ -95,7 +95,7 @@ class Renderer {
 
     public function new(app:App) {
         __app = app;
-        var pixelSize = __app.window.getWindowSizeInPixels();
+        var pixelSize = app.window.getWindowSizeInPixels();
         __viewportWidth = pixelSize.width;
         __viewportHeight = pixelSize.height;
 

@@ -54,7 +54,7 @@ class Runtime {
         #end
         // Set a custom log output function to handle SDL log messages
         #if cpp
-        Logger.setLogOutputFunction(Function.fromStaticFunction(handleLogOutput));
+        //Logger.setLogOutputFunction(Function.fromStaticFunction(handleLogOutput));
         #end
 
         // Initialize SDL video
@@ -161,6 +161,8 @@ class Runtime {
     }
 
     public function release():Void {
+        Logger.release();
+
         __running = false;
     }
 
