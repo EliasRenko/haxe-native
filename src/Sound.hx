@@ -54,7 +54,7 @@ class Sound {
         SDLMixer.destroyAudio(__data);
         __track = null;
         __data = null;
-        __owner.__removeSound(this);
+        __owner.removeSound(this);
         __owner = null;
     }
 

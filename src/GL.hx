@@ -95,6 +95,9 @@ extern class GL {
     @:native("glDepthMask")
     static function glDepthMask(enabled:Bool):Void;
 
+    @:native("glPointSize")
+    static function glPointSize(size:Float):Void;
+
     @:native("glViewport")
     static function viewport(x:Int, y:Int, width:Int, height:Int):Void;
 
