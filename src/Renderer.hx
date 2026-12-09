@@ -18,7 +18,6 @@ import GL;
 import Logger;
 import Logger.LogCategory;
 import math.Matrix;
-import utils.Rect;
 import ProgramInfo;
 import Texture;
 import Framebuffer;
@@ -41,8 +40,23 @@ class Buffers {
     }
 }
 
+class ScissorRect {
+    public var x:Int;
+    public var y:Int;
+    public var width:Int;
+    public var height:Int;
+
+    public function new(x:Int = 0, y:Int = 0, width:Int = 0, height:Int = 0) {
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.height = height;
+    }
+}
+
 @:build(macros.ShaderRegistryMacro.build("shaders"))
 class Renderer {
+    
     // Publics
     public var app(get, null):App;
     public var frameCount(get, null):Int;
@@ -63,8 +77,8 @@ class Renderer {
     
     private var __diagnostics:RendererDiagnostics = new RendererDiagnostics();
     private var __scissorEnabled:Bool = false;
-    private var __scissorRect:Rect = {x: 0, y: 0, width: 0, height: 0};
-    private var __scissorStack:Array<Rect> = [];
+    private var __scissorRect:ScissorRect = new ScissorRect();
+    private var __scissorStack:Array<ScissorRect> = [];
     private var __viewportWidth:Int = 0;
     private var __viewportHeight:Int = 0;
     private var __programInfos:Array<ProgramInfo> = new Array<ProgramInfo>();
@@ -182,7 +196,6 @@ class Renderer {
 
     public function drawElements(mode:Int, count:Int):Void {
         GL.drawElements(mode, count, GL.UNSIGNED_INT, 0);
-        
         if (__diagnostics.enabled) {
             __diagnostics.drawCalls++;
             __diagnostics.drawElementsCalls++;
@@ -194,7 +207,6 @@ class Renderer {
 
     public function drawArrays(mode:Int, first:Int, count:Int):Void {
         GL.drawArrays(mode, first, count);
-
         if (__diagnostics.enabled) {
             __diagnostics.drawCalls++;
             __diagnostics.drawArraysCalls++;
@@ -208,12 +220,12 @@ class Renderer {
         var program = compileProgram(name, vertexSource, fragmentSource);
 
         if (program == 0) {
-            Logger.logError(LogCategory.RENDERER, "Failed to compile shader program: " + name);
-            return null;
+            trace("Failed to compile shader program: " + name);
+            return new ProgramInfo(name, program, 0, [], [], 0);
         }
 
         var introspection = try {
-            collectProgramMetadata(program);
+            introspectProgram(program, fragmentSource, name);
         } catch (error:Dynamic) {
             GL.deleteProgram(program);
             throw error;
@@ -235,7 +247,6 @@ class Renderer {
             introspection.uniforms,
             introspection.vertexStride
         );
-
         initializeSamplerUnits(programInfo);
 
         Logger.logInfo(LogCategory.RENDERER, "Created and registered ProgramInfo: " + name);
@@ -250,18 +261,10 @@ class Renderer {
         GL.useProgram(programInfo.program);
         for (uniform in programInfo.uniformInfos) {
             if (uniform != null && uniform.textureUnit != null && uniform.location != null) {
-                if (uniform.size > 1) {
-                    var units:Array<Int> = [];
-                    for (i in 0...uniform.size) units.push(uniform.textureUnit + i);
-                    GL.uniform1iv(uniform.location, uniform.size, units);
-                } else {
-                    GL.uniform1i(uniform.location, uniform.textureUnit);
-                }
+                GL.uniform1i(uniform.location, uniform.textureUnit);
             }
         }
-
         GL.useProgram(0);
-
         currentProgram = -1;
         currentVbo = 0;
         currentEbo = 0;
@@ -381,9 +384,10 @@ class Renderer {
         };
     }
 
-	private function collectProgramMetadata(program:UInt) {
-        var attributes = collectAttributeInfos(program);
-        var uniforms = collectUniformInfos(program);
+	private function introspectProgram(program:UInt, fragmentSource:String, name:String) {
+        trace("Starting shader program introspection for: " + name);
+        var attributes = introspectAttributes(program);
+        var uniforms = introspectUniforms(program, fragmentSource);
         var vertexStride:UInt = 0;
         if (attributes.length > 0) {
             for (attribute in attributes) vertexStride += getBytesPerVertex(attribute.format);
@@ -394,7 +398,7 @@ class Renderer {
                 offset += getBytesPerVertex(attribute.format);
             }
         }
-
+        trace("Introspection complete!");
         return {
             attributes: attributes,
             uniforms: uniforms,
@@ -402,17 +406,26 @@ class Renderer {
         };
     }
 
-    private function collectAttributeInfos(program:UInt):Array<AttributeInfo> {
-        var activeAttributes = GL.getProgramParameterValue(program, GL.ACTIVE_ATTRIBUTES);
+    private function introspectAttributes(program:UInt):Array<AttributeInfo> {
+        var activeAttributes:Int = 0;
+        untyped __cpp__("glGetProgramiv({0}, GL_ACTIVE_ATTRIBUTES, &{1})", program, activeAttributes);
         trace("Found " + activeAttributes + " active attributes");
 
-        var maxNameLength = GL.getProgramParameterValue(program, GL.ACTIVE_ATTRIBUTE_MAX_LENGTH);
+        var maxNameLength:Int = 0;
+        untyped __cpp__("glGetProgramiv({0}, GL_ACTIVE_ATTRIBUTE_MAX_LENGTH, &{1})", program, maxNameLength);
 
         var attributes:Array<AttributeInfo> = [];
         for (i in 0...activeAttributes) {
-            var active = GL.getActiveAttributeInfo(program, i, maxNameLength);
-            var name = active.name;
-            var type = active.type;
+            var nameLength:Int = 0;
+            var size:Int = 0;
+            var type:Int = 0;
+            var name:String = "";
+            untyped __cpp__("
+                char* nameBuffer = new char[{0}];
+                glGetActiveAttrib({1}, {2}, {0}, &{3}, &{4}, (GLenum*)&{5}, nameBuffer);
+                {6} = String(nameBuffer);
+                delete[] nameBuffer;
+            ", maxNameLength, program, i, nameLength, size, type, name);
 
             var location = GL.getAttribLocation(program, name);
             var format = AttributeFormat.fromGLType(type);
@@ -431,18 +444,27 @@ class Renderer {
         return attributes;
     }
 
-	private function collectUniformInfos(program:UInt):Array<UniformInfo> {
-        var activeUniforms = GL.getProgramParameterValue(program, GL.ACTIVE_UNIFORMS);
+	private function introspectUniforms(program:UInt, fragmentSource:String):Array<UniformInfo> {
+        var activeUniforms:Int = 0;
+        untyped __cpp__("glGetProgramiv({0}, GL_ACTIVE_UNIFORMS, &{1})", program, activeUniforms);
         trace("Found " + activeUniforms + " active uniforms");
 
-        var maxNameLength = GL.getProgramParameterValue(program, GL.ACTIVE_UNIFORM_MAX_LENGTH);
+        var maxNameLength:Int = 0;
+        untyped __cpp__("glGetProgramiv({0}, GL_ACTIVE_UNIFORM_MAX_LENGTH, &{1})", program, maxNameLength);
         var uniforms:Array<UniformInfo> = [];
         var samplers:Array<UniformInfo> = [];
 
         for (i in 0...activeUniforms) {
-            var active = GL.getActiveUniformInfo(program, i, maxNameLength);
-            var name = active.name;
-            var type = active.type;
+            var nameLength:Int = 0;
+            var size:Int = 0;
+            var type:Int = 0;
+            var name:String = "";
+            untyped __cpp__("
+                char* nameBuffer = new char[{0}];
+                glGetActiveUniform({1}, {2}, {0}, &{3}, &{4}, (GLenum*)&{5}, nameBuffer);
+                {6} = String(nameBuffer);
+                delete[] nameBuffer;
+            ", maxNameLength, program, i, nameLength, size, type, name);
 
             var location = GL.getUniformLocation(program, name);
             var format = UniformFormat.fromGLType(type);
@@ -452,24 +474,31 @@ class Renderer {
             var uniform:UniformInfo = {
                 name: name,
                 format: format,
-                setter: isSampler ? null : createUniformSetter(format, location, null, active.size),
-                location: location,
-                size: active.size
+                setter: isSampler ? null : createUniformSetter(format, location),
+                location: location
             };
-            
-            setUniformAt(uniforms, Shader.getUniformId(Shader.canonicalUniformName(name)), uniform);
+            setUniformAt(uniforms, Shader.getUniformId(canonicalUniformName(name)), uniform);
             if (isSampler) samplers.push(uniform);
             trace("Uniform " + i + ": '" + name + "' location=" + location + " type=" + type + " format=" + format);
         }
 
-        var nextTextureUnit = 0;
-        for (sampler in samplers) {
-            sampler.textureUnit = nextTextureUnit;
-            nextTextureUnit += sampler.size;
+        if (fragmentSource != null && samplers.length > 1) {
+            samplers.sort(function(a, b) {
+                var posA = fragmentSource.indexOf(a.name);
+                var posB = fragmentSource.indexOf(b.name);
+                if (posA < 0) posA = 0x7fffffff;
+                if (posB < 0) posB = 0x7fffffff;
+                return posA - posB;
+            });
+        }
+
+        for (i in 0...samplers.length) {
+            var sampler = samplers[i];
+            sampler.textureUnit = i;
             if (sampler.location == null) {
                 throw "Sampler uniform '" + sampler.name + "' has no GL location";
             }
-            sampler.setter = createUniformSetter(sampler.format, sampler.location, sampler.textureUnit, sampler.size);
+            sampler.setter = createUniformSetter(sampler.format, sampler.location, i);
         }
         return uniforms;
     }
@@ -479,6 +508,10 @@ class Renderer {
 			uniforms.push(cast null);
 		uniforms[index] = uniform;
 	}
+
+    private function canonicalUniformName(name:String):String {
+        return StringTools.endsWith(name, "[0]") ? name.substr(0, name.length - 3) : name;
+    }
 
     private function getValuesPerVertex(format:AttributeFormat):Int {
         return switch (format) {
@@ -501,37 +534,29 @@ class Renderer {
         };
     }
 
-    private function createUniformSetter(format:UniformFormat, uniformLocation:Int, ?textureUnit:Int, arraySize:Int = 1):Dynamic {
+    private function createUniformSetter(format:UniformFormat, uniformLocation:Int, ?textureUnit:Int):Dynamic {
         return switch (format) {
-            // Float
-            case Float: arraySize > 1 ? floatArraySetter(uniformLocation, arraySize) : floatSetter(uniformLocation);
-            // Float vectors
-            case Vec2: arraySize > 1 ? floatVec2ArraySetter(uniformLocation, arraySize) : floatVec2Setter(uniformLocation);
-            case Vec3: arraySize > 1 ? floatVec3ArraySetter(uniformLocation, arraySize) : floatVec3Setter(uniformLocation);
-            case Vec4: arraySize > 1 ? floatVec4ArraySetter(uniformLocation, arraySize) : floatVec4Setter(uniformLocation);
-            // Matrices
-            case Mat2: arraySize > 1 ? floatMat2ArraySetter(uniformLocation, arraySize) : floatMat2Setter(uniformLocation);
-            case Mat3: arraySize > 1 ? floatMat3ArraySetter(uniformLocation, arraySize) : floatMat3Setter(uniformLocation);
-            case Mat4: arraySize > 1 ? floatMat4ArraySetter(uniformLocation, arraySize) : floatMat4Setter(uniformLocation);
-            // Integers
-            case Int: arraySize > 1 ? intArraySetter(uniformLocation, arraySize) : intSetter(uniformLocation);
-            // Integer vectors
-            case IntVec2: arraySize > 1 ? intVec2ArraySetter(uniformLocation, arraySize) : intVec2Setter(uniformLocation);
-            case IntVec3: arraySize > 1 ? intVec3ArraySetter(uniformLocation, arraySize) : intVec3Setter(uniformLocation);
-            case IntVec4: arraySize > 1 ? intVec4ArraySetter(uniformLocation, arraySize) : intVec4Setter(uniformLocation);
-            // Boolean
-            case Bool: arraySize > 1 ? boolArraySetter(uniformLocation, arraySize) : boolSetter(uniformLocation);
-            // Boolean vectors
-            case BoolVec2: arraySize > 1 ? boolVec2ArraySetter(uniformLocation, arraySize) : boolVec2Setter(uniformLocation);
-            case BoolVec3: arraySize > 1 ? boolVec3ArraySetter(uniformLocation, arraySize) : boolVec3Setter(uniformLocation);
-            case BoolVec4: arraySize > 1 ? boolVec4ArraySetter(uniformLocation, arraySize) : boolVec4Setter(uniformLocation);
-            // Samplers
+            case Float: floatSetter(uniformLocation);
+            case Vec2: floatVec2Setter(uniformLocation);
+            case Vec3: floatVec3Setter(uniformLocation);
+            case Vec4: floatVec4Setter(uniformLocation);
+            case Mat2: floatMat2Setter(uniformLocation);
+            case Mat3: floatMat3Setter(uniformLocation);
+            case Mat4: floatMat4Setter(uniformLocation);
+            case Int: intSetter(uniformLocation);
+            case IntVec2: intVec2Setter(uniformLocation);
+            case IntVec3: intVec3Setter(uniformLocation);
+            case IntVec4: intVec4Setter(uniformLocation);
+            case Bool: boolSetter(uniformLocation);
+            case BoolVec2: boolVec2Setter(uniformLocation);
+            case BoolVec3: boolVec3Setter(uniformLocation);
+            case BoolVec4: boolVec4Setter(uniformLocation);
             case Sampler2D:
                 if (textureUnit == null) throw "Sampler2D setter requires a texture unit";
-                arraySize > 1 ? sampler2DArraySetter(textureUnit, arraySize) : sampler2DSetter(textureUnit);
+                sampler2DSetter(textureUnit);
             case SamplerCube:
                 if (textureUnit == null) throw "SamplerCube setter requires a texture unit";
-                arraySize > 1 ? samplerCubeArraySetter(textureUnit, arraySize) : samplerCubeSetter(textureUnit);
+                samplerCubeSetter(textureUnit);
         };
     }
 
@@ -539,28 +564,10 @@ class Renderer {
         return function(value:Float):Void GL.uniform1f(location, value);
     }
 
-    private function floatArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform1fv({0}, {2}, data);
-            ", location, value, arraySize);
-        };
-    }
-
     private function floatVec2Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
             if (value.length >= 2)
                 untyped __cpp__("glUniform2f({0}, {1}, {2})", location, value[0], value[1]);
-        };
-    }
-
-    private function floatVec2ArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform2fv({0}, {2}, data);
-            ", location, value, arraySize);
         };
     }
 
@@ -571,15 +578,6 @@ class Renderer {
         };
     }
 
-    private function floatVec3ArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform3fv({0}, {2}, data);
-            ", location, value, arraySize);
-        };
-    }
-
     private function floatVec4Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
             if (value.length >= 4)
@@ -587,66 +585,33 @@ class Renderer {
         };
     }
 
-    private function floatVec4ArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform4fv({0}, {2}, data);
-            ", location, value, arraySize);
-        };
-    }
-
     private function floatMat2Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
             untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniformMatrix2fv({0}, 1, GL_FALSE, data);
+                float matData[4];
+                for(int i = 0; i < 4; i++) matData[i] = {1}[i];
+                glUniformMatrix2fv({0}, 1, GL_FALSE, matData);
             ", location, value);
-        };
-    }
-
-    private function floatMat2ArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniformMatrix2fv({0}, {2}, GL_FALSE, data);
-            ", location, value, arraySize);
         };
     }
 
     private function floatMat3Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
             untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniformMatrix3fv({0}, 1, GL_FALSE, data);
+                float matData[9];
+                for(int i = 0; i < 9; i++) matData[i] = {1}[i];
+                glUniformMatrix3fv({0}, 1, GL_FALSE, matData);
             ", location, value);
-        };
-    }
-
-    private function floatMat3ArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniformMatrix3fv({0}, {2}, GL_FALSE, data);
-            ", location, value, arraySize);
         };
     }
 
     private function floatMat4Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
             untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniformMatrix4fv({0}, 1, GL_FALSE, data);
+                float matData[16];
+                for(int i = 0; i < 16; i++) matData[i] = {1}[i];
+                glUniformMatrix4fv({0}, 1, GL_FALSE, matData);
             ", location, value);
-        };
-    }
-
-    private function floatMat4ArraySetter(location:Int, arraySize:Int):Array<Float>->Void {
-        return function(value:Array<Float>):Void {
-            untyped __cpp__("
-                float* data = (float*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniformMatrix4fv({0}, {2}, GL_FALSE, data);
-            ", location, value, arraySize);
         };
     }
 
@@ -654,26 +619,10 @@ class Renderer {
         return function(value:Int):Void GL.uniform1i(location, value);
     }
 
-    private function intArraySetter(location:Int, arraySize:Int):Array<Int>->Void {
-        return function(value:Array<Int>):Void untyped __cpp__("
-            int* data = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-            glUniform1iv({0}, {2}, data);
-        ", location, value, arraySize);
-    }
-
     private function intVec2Setter(location:Int):Array<Int>->Void {
         return function(value:Array<Int>):Void {
             if (value.length >= 2)
                 untyped __cpp__("glUniform2i({0}, {1}, {2})", location, value[0], value[1]);
-        };
-    }
-
-    private function intVec2ArraySetter(location:Int, arraySize:Int):Array<Int>->Void {
-        return function(value:Array<Int>):Void {
-            untyped __cpp__("
-                int* data = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform2iv({0}, {2}, data);
-            ", location, value, arraySize);
         };
     }
 
@@ -684,15 +633,6 @@ class Renderer {
         };
     }
 
-    private function intVec3ArraySetter(location:Int, arraySize:Int):Array<Int>->Void {
-        return function(value:Array<Int>):Void {
-            untyped __cpp__("
-                int* data = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform3iv({0}, {2}, data);
-            ", location, value, arraySize);
-        };
-    }
-
     private function intVec4Setter(location:Int):Array<Int>->Void {
         return function(value:Array<Int>):Void {
             if (value.length >= 4)
@@ -700,42 +640,14 @@ class Renderer {
         };
     }
 
-    private function intVec4ArraySetter(location:Int, arraySize:Int):Array<Int>->Void {
-        return function(value:Array<Int>):Void {
-            untyped __cpp__("
-                int* data = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform4iv({0}, {2}, data);
-            ", location, value, arraySize);
-        };
-    }
-
     private function boolSetter(location:Int):Bool->Void {
         return function(value:Bool):Void GL.uniform1i(location, value ? 1 : 0);
-    }
-
-    private function boolArraySetter(location:Int, arraySize:Int):Array<Bool>->Void {
-        return function(value:Array<Bool>):Void {
-            var boolIntData:Array<Int> = [];
-            for (item in value) boolIntData.push(item ? 1 : 0);
-            GL.uniform1iv(location, boolIntData.length, boolIntData);
-        };
     }
 
     private function boolVec2Setter(location:Int):Array<Bool>->Void {
         return function(value:Array<Bool>):Void {
             if (value.length >= 2)
                 untyped __cpp__("glUniform2i({0}, {1}, {2})", location, value[0] ? 1 : 0, value[1] ? 1 : 0);
-        };
-    }
-
-    private function boolVec2ArraySetter(location:Int, arraySize:Int):Array<Bool>->Void {
-        return function(value:Array<Bool>):Void {
-            var boolIntData:Array<Int> = [];
-            for (item in value) boolIntData.push(item ? 1 : 0);
-            untyped __cpp__("
-                int* cppBoolData = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform2iv({0}, {2}, cppBoolData);
-            ", location, boolIntData, arraySize);
         };
     }
 
@@ -746,17 +658,6 @@ class Renderer {
         };
     }
 
-    private function boolVec3ArraySetter(location:Int, arraySize:Int):Array<Bool>->Void {
-        return function(value:Array<Bool>):Void {
-            var boolIntData:Array<Int> = [];
-            for (item in value) boolIntData.push(item ? 1 : 0);
-            untyped __cpp__("
-                int* cppBoolData = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform3iv({0}, {2}, cppBoolData);
-            ", location, boolIntData, arraySize);
-        };
-    }
-
     private function boolVec4Setter(location:Int):Array<Bool>->Void {
         return function(value:Array<Bool>):Void {
             if (value.length >= 4)
@@ -764,41 +665,12 @@ class Renderer {
         };
     }
 
-    private function boolVec4ArraySetter(location:Int, arraySize:Int):Array<Bool>->Void {
-        return function(value:Array<Bool>):Void {
-            var boolIntData:Array<Int> = [];
-            for (item in value) boolIntData.push(item ? 1 : 0);
-            untyped __cpp__("
-                int* cppBoolData = (int*)(cpp::Pointer_obj::ofArray({1}).value);
-                glUniform4iv({0}, {2}, cppBoolData);
-            ", location, boolIntData, arraySize);
-        };
-    }
-
     private function sampler2DSetter(textureUnit:Int):Texture->Void {
         return function(texture:Texture):Void bindTextureUniform(textureUnit, texture);
     }
 
-    private function sampler2DArraySetter(textureUnit:Int, arraySize:Int):Array<Texture>->Void {
-        return function(textures:Array<Texture>):Void {
-            for (i in 0...textures.length) {
-                if (i >= arraySize) break;
-                bindTextureUniform(textureUnit + i, textures[i]);
-            }
-        };
-    }
-
     private function samplerCubeSetter(textureUnit:Int):Texture->Void {
         return function(texture:Texture):Void bindTextureUniform(textureUnit, texture);
-    }
-
-    private function samplerCubeArraySetter(textureUnit:Int, arraySize:Int):Array<Texture>->Void {
-        return function(textures:Array<Texture>):Void {
-            for (i in 0...textures.length) {
-                if (i >= arraySize) break;
-                bindTextureUniform(textureUnit + i, textures[i]);
-            }
-        };
     }
 
     private function bindTextureUniform(textureUnit:Int, texture:Texture):Void {
@@ -1101,7 +973,7 @@ class Renderer {
             return;
         }
 
-        var clamped = clampScissor({x: x, y: y, width: width, height: height});
+        var clamped = clampScissor(new ScissorRect(x, y, width, height));
         if (clamped.width <= 0 || clamped.height <= 0) {
             disableScissor();
             return;
@@ -1127,12 +999,12 @@ class Renderer {
         }
 
         var current = __scissorRect;
-        var x1:Int = Std.int(current.x > x ? current.x : x);
-        var y1:Int = Std.int(current.y > y ? current.y : y);
-        var x2:Int = Std.int((current.x + current.width) < (x + width)
-            ? current.x + current.width : x + width);
-        var y2:Int = Std.int((current.y + current.height) < (y + height)
-            ? current.y + current.height : y + height);
+        var x1 = current.x > x ? current.x : x;
+        var y1 = current.y > y ? current.y : y;
+        var x2 = (current.x + current.width) < (x + width)
+            ? current.x + current.width : x + width;
+        var y2 = (current.y + current.height) < (y + height)
+            ? current.y + current.height : y + height;
 
         if (x2 <= x1 || y2 <= y1) {
             setScissor(x1, y1, 0, 0);
@@ -1148,7 +1020,7 @@ class Renderer {
         if (previous == null) {
             disableScissor();
         } else {
-            setScissor(Std.int(previous.x), Std.int(previous.y), Std.int(previous.width), Std.int(previous.height));
+            setScissor(previous.x, previous.y, previous.width, previous.height);
         }
         return true;
     }
@@ -1169,18 +1041,14 @@ class Renderer {
         disableScissor();
     }
 
-    private function applyScissor(rect:Rect):Void {
-        var x = Std.int(rect.x);
-        var y = Std.int(rect.y);
-        var width = Std.int(rect.width);
-        var height = Std.int(rect.height);
-        var glY = __viewportHeight - (y + height);
-        GL.scissor(x, glY, width, height);
+    private function applyScissor(rect:ScissorRect):Void {
+        var glY = __viewportHeight - (rect.y + rect.height);
+        GL.scissor(rect.x, glY, rect.width, rect.height);
     }
 
-    private function clampScissor(rect:Rect):Rect {
-        var x1 = rect.x < 0 ? 0.0 : rect.x;
-        var y1 = rect.y < 0 ? 0.0 : rect.y;
+    private function clampScissor(rect:ScissorRect):ScissorRect {
+        var x1 = rect.x < 0 ? 0 : rect.x;
+        var y1 = rect.y < 0 ? 0 : rect.y;
         var x2 = rect.x + rect.width;
         var y2 = rect.y + rect.height;
 
@@ -1188,14 +1056,14 @@ class Renderer {
         if (y2 > __viewportHeight) y2 = __viewportHeight;
 
         if (x2 <= x1 || y2 <= y1) {
-            return {x: 0, y: 0, width: 0, height: 0};
+            return new ScissorRect();
         }
-        return {x: x1, y: y1, width: x2 - x1, height: y2 - y1};
+        return new ScissorRect(x1, y1, x2 - x1, y2 - y1);
     }
 
-    private function copyScissor(rect:Null<Rect>):Null<Rect> {
+    private function copyScissor(rect:Null<ScissorRect>):Null<ScissorRect> {
         if (rect == null) return null;
-        return {x: rect.x, y: rect.y, width: rect.width, height: rect.height};
+        return new ScissorRect(rect.x, rect.y, rect.width, rect.height);
     }
 
     // ===== FRAMEBUFFERS =====

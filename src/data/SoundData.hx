@@ -3,13 +3,11 @@ package data;
 import haxe.io.Bytes;
 
 class SoundData {
-    // Publics
     public var bytes(get, null):Bytes;
     public var length(get, null):Int;
     public var src(get, null):String;
     public var allocated(get, null):Bool;
-    
-    // Privates
+
     private var __bytes:Bytes;
     private var __src:String;
     private var __allocated:Bool;

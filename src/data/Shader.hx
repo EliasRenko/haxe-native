@@ -6,13 +6,11 @@ import haxe.ds.StringMap;
 @:autoBuild(macros.ShaderGenMacro.buildId())
 class Shader {
 
-	// Publics
 	public var programInfoIndex:Int = -1;
-
-	// Privates
 	private var uniforms:IntMap<ShaderUniform> = new IntMap<ShaderUniform>();
 
-	public function new() {}
+	public function new() {
+	}
 
 	public function setUniform(name:String, value:Dynamic):Void {
 		var canonicalName = canonicalUniformName(name);
@@ -31,35 +29,15 @@ class Shader {
 		return uniformName.id;
 	}
 
-	public static function canonicalUniformName(name:String):String {
-		var result = "";
-		var index = 0;
-		while (index < name.length) {
-			if (name.charAt(index) == "[") {
-				var end = name.indexOf("]", index + 1);
-				if (end >= 0) {
-					var digits = name.substring(index + 1, end);
-					var isIndex = digits.length > 0;
-					for (i in 0...digits.length) {
-						var digit = digits.charCodeAt(i);
-						if (digit < 48 || digit > 57) {
-							isIndex = false;
-							break;
-						}
-					}
-					if (isIndex) {
-						index = end + 1;
-						continue;
-					}
-				}
-			}
-			result += name.charAt(index);
-			index++;
-		}
-		return result;
+	private static function canonicalUniformName(name:String):String {
+		return StringTools.endsWith(name, "[0]") ? name.substr(0, name.length - 3) : name;
 	}
 
-	public inline function getUniforms():Iterator<{ nameId:Int, name:String, value:Dynamic }> {
+	public inline function getUniforms():Iterator<{
+		nameId:Int,
+		name:String,
+		value:Dynamic
+	}> {
 		return uniforms.iterator();
 	}
 }
