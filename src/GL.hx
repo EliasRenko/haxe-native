@@ -320,6 +320,12 @@ extern class GL {
     @:native("GL_ACTIVE_UNIFORMS")
     static var ACTIVE_UNIFORMS(default, null):GlEnum;
 
+    @:native("GL_ACTIVE_ATTRIBUTE_MAX_LENGTH")
+    static var ACTIVE_ATTRIBUTE_MAX_LENGTH(default, null):GlEnum;
+
+    @:native("GL_ACTIVE_UNIFORM_MAX_LENGTH")
+    static var ACTIVE_UNIFORM_MAX_LENGTH(default, null):GlEnum;
+
     @:native("GL_RGBA")
     static var RGBA(default, null):Int;
 
@@ -400,6 +406,58 @@ extern class GL {
         return result;
     }
 
+    static inline function getActiveAttributeInfo(program:UInt, index:UInt, bufferSize:Int):{
+        name:String,
+        nameLength:Int,
+        size:Int,
+        type:Int
+    } {
+        var nameLength:Int = 0;
+        var size:Int = 0;
+        var type:Int = 0;
+        var name:String = "";
+        untyped __cpp__("
+            {
+                char* nameBuffer = new char[{2}];
+                glGetActiveAttrib({0}, {1}, {2}, &{3}, &{4}, (GLenum*)&{5}, nameBuffer);
+                {6} = String(nameBuffer);
+                delete[] nameBuffer;
+            }
+        ", program, index, bufferSize, nameLength, size, type, name);
+        return {
+            name: name,
+            nameLength: nameLength,
+            size: size,
+            type: type
+        };
+    }
+
+    static inline function getActiveUniformInfo(program:UInt, index:UInt, bufferSize:Int):{
+        name:String,
+        nameLength:Int,
+        size:Int,
+        type:Int
+    } {
+        var nameLength:Int = 0;
+        var size:Int = 0;
+        var type:Int = 0;
+        var name:String = "";
+        untyped __cpp__("
+            {
+                char* nameBuffer = new char[{2}];
+                glGetActiveUniform({0}, {1}, {2}, &{3}, &{4}, (GLenum*)&{5}, nameBuffer);
+                {6} = String(nameBuffer);
+                delete[] nameBuffer;
+            }
+        ", program, index, bufferSize, nameLength, size, type, name);
+        return {
+            name: name,
+            nameLength: nameLength,
+            size: size,
+            type: type
+        };
+    }
+
     static inline function getShaderInfoLogString(shader:Int):String {
         var logLength:Int = getShaderParameterValue(shader, INFO_LOG_LENGTH);
         if (logLength <= 0) return "";
@@ -441,8 +499,12 @@ extern class GL {
     static function uniform4fv(location:GlInt, count:GlSizeI, value:RawPointer<GlFloat>):Void;
     @:native("glUniform1i")
     static function uniform1i(location:GlInt, v0:Int):Void;
-    @:native("glUniform1iv")
-    static function uniform1iv(location:GlInt, count:GlSizeI, value:RawPointer<GlInt>):Void;
+    static inline function uniform1iv(location:GlInt, count:GlSizeI, values:Array<Int>):Void {
+        untyped __cpp__("
+            int* cppData = (int*)(cpp::Pointer_obj::ofArray({2}).value);
+            glUniform1iv({0}, {1}, cppData);
+        ", location, count, values);
+    }
     @:native("glUniform2iv")
     static function uniform2iv(location:GlInt, count:GlSizeI, value:RawPointer<GlInt>):Void;
     @:native("glUniform3iv")

@@ -8,4 +8,5 @@ typedef UniformInfo = {
 	var setter:Dynamic;
 	var ?location:Int;
 	var ?textureUnit:Int;
+	var size:Int;
 }
