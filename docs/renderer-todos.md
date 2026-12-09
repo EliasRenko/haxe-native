@@ -5,9 +5,60 @@ display-object, GUI and post-processing callers. This is a proposed backlog, not
 implemented behavior. P0 items are correctness/lifecycle risks; P1 defines the
 high-level API and its contracts; P2 covers extensions and optimization.
 
+## Recommended outcome
+
+The Renderer is usable for the current native 2D and post-processing flows, but
+it is not yet ready to be called a fully reliable framework. The first work
+must establish predictable GL state, resource ownership and failure behavior.
+Only then should the public 2D API and batching be added.
+
+The high-level framework is missing the following cross-cutting contracts:
+
+- scoped render state for transforms, opacity, blending and clipping;
+- scoped render-target operations that restore viewport and state;
+- typed immediate drawing for rectangles, lines and textured quads;
+- one validated submission path for images, GUI, tile batches and screen passes;
+- pixel/HiDPI versus logical-coordinate policy;
+- context-loss and renderer-shutdown behavior;
+- typed resource handles and stale-resource validation;
+- deterministic native GL regression tests with pixel readback;
+- an explicit and consistent error policy.
+
+Keep raw shader, mesh, buffer, framebuffer and GL-facing APIs as advanced escape
+hatches. Do not replace the existing scene graph or force an immediate breaking
+change on DisplayObject, GUI or post-processing callers.
+
+## Implementation sequence
+
+1. **Repair P0 correctness and lifetime behavior.** Start with scissor, shader
+   failures, state cache invalidation and resource handles.
+2. **Add one validated low-level submission path.** Centralize program selection,
+   buffer binding, uniforms, blend state and draw submission.
+3. **Migrate repeated callers incrementally.** Cover Image, tile batches, GUI
+   batches and ScreenPass without changing their visual behavior.
+4. **Add the scoped 2D state and render-target API.** Introduce no-global-state
+   helpers and preserve the existing matrix workflow.
+5. **Add immediate 2D drawing.** Rectangle, line and textured quad only; defer
+   path, circle and text tessellation until their ownership is specified.
+6. **Add batching and performance measurements.** Define flush boundaries and
+   validate that batching preserves visual order.
+7. **Complete documentation and native regression coverage.** Every public
+   contract should include coordinate, lifetime, error and failure behavior.
+
+## Where to begin
+
+Begin with **empty and nested scissor correctness**. It is a small, isolated
+change that exercises viewport, target and stack behavior and immediately
+prevents drawing outside its intended region.
+
+After scissor correctness, fix **shader creation failures** and **state/cache
+consistency**, because later submission and batching code would otherwise encode
+the same invalid assumptions. Then add stale-safe resource lifetimes and texture/
+framebuffer validation.
+
 ## P0 - Correctness and resource safety
 
-- [ ] **Keep GL state and the cache consistent.** `uploadData`,
+- [x] **Keep GL state and the cache consistent.** `uploadData`,
   `orphanAndUploadData` and program creation bind VAOs and finish with VAO 0,
   but `useProgram` may skip rebinding the previously cached program and VAO.
   Invalidate or restore all affected cached state; include VBO, EBO, stride and
@@ -16,12 +67,14 @@ high-level API and its contracts; P2 covers extensions and optimization.
   stride and alternating programs and buffers.
   ([Renderer](../src/Renderer.hx#L264),
   [uploads](../src/Renderer.hx#L832))
-- [ ] **Make empty clips actually clip everything.** `setScissor` disables
+- [x] **Make empty clips actually clip everything.** `setScissor` disables
   clipping for empty or out-of-bounds rectangles, so a disjoint nested
   `pushScissor` can expose the whole target. Represent an enabled empty clip
   separately from no clip; restore it correctly on pop. Recompute or explicitly
   scope clips when the viewport/target changes. Test disjoint, zero-sized,
   offscreen and nested clips, pop, resize and framebuffer switches.
+  Implementation is complete; deterministic GL pixel-readback coverage remains
+  a P1 renderer-regression-test item.
   ([Renderer](../src/Renderer.hx#L1065))
 - [ ] **Fail shader creation explicitly.** Compilation/link failure currently
   returns an unregistered `ProgramInfo` with program 0, while callers can try
@@ -147,7 +200,7 @@ high-level API and its contracts; P2 covers extensions and optimization.
   flushes for target, shader, texture capacity, clip, blend and transform
   changes; preserve transparency ordering. Measure draw calls, uploads and
   frame time on representative GUI/sprite/tile workloads before and after.
-- [ ] **Make diagnostics trustworthy and useful.** Disabling diagnostics calls
+- [x] **Make diagnostics trustworthy and useful.** Disabling diagnostics calls
   `beginFrame` after setting `enabled` false, so it does not clear frame
   counters. Triangle counts currently use `count / 3` for every draw mode;
   clarify metrics and resource-count units, and test enable/disable, frame
