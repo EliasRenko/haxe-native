@@ -25,6 +25,7 @@ Helper-class methods and proposed APIs are not included.
 - `getBuffers(bufferId)` — Returns the buffer record for the given ID.
 - `uploadData(bufferId, vertices, indices)` — Uploads vertex and index data using dynamic buffer usage.
 - `orphanAndUploadData(bufferId, vertices, indices, maxBufferSize)` — Orphans and streams vertex/index data into GPU buffers.
+- `uploadStreamingData(bufferId, vertices, indices, capacity)` — Clear-name alias for streaming buffer uploads; retained as the explicit P2/P3 API.
 - `deleteBuffers(bufferId)` — Deletes and unregisters the buffers for the given ID.
 - `uploadTexture(textureData)` — Creates a 2D texture and uploads pixel data using its bytes-per-pixel format.
 - `createRenderTargetTexture(width, height, internalFormat, format, type)` — Creates an empty 2D texture for use as a render target.
@@ -63,6 +64,7 @@ Helper-class methods and proposed APIs are not included.
 
 - `app` — The application instance associated with the renderer.
 - `frameCount` — The renderer frame counter.
+- `frameActive` — Whether a frame has been begun and not yet ended.
 - `diagnostics` — The renderer diagnostics object.
 - `scissorEnabled` — Whether scissor testing is enabled.
 - `scissorStackDepth` — The number of saved scissor rectangles.
@@ -74,8 +76,11 @@ Helper-class methods and proposed APIs are not included.
 ## 2D draw options
 
 Use `renderer.draw.rect(...)`, `renderer.draw.line(...)`, or
-`renderer.draw.sprite(...)`. `Draw2DOptions` supports optional `color`, `tint`, `opacity`, `source`, and
-`destination` fields:
+`renderer.draw.rectangle(...)`, or `renderer.draw.sprite(...)`.
+`rectangle()` is a descriptive alias for `rect()`. `Draw2DOptions` supports optional `color`, `tint`, `opacity`, `source`, and
+`destination` fields. `blend` accepts `BlendMode.None`, `BlendMode.Alpha`,
+`BlendMode.Additive`, or `BlendMode.Premultiplied`. Raw `source` and
+`destination` override the typed preset.
 
 `renderer.draw` also provides `setOpacity()`, `pushOpacity()`,
 `popOpacity()`, `withOpacity()`, and `flush()`.

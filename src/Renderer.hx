@@ -72,6 +72,7 @@ class Renderer {
     public var scissorStackDepth(get, null):Int;
     public var scissorRect(get, null):Null<ScissorRect>;
     public var released(get, null):Bool;
+    public var frameActive(get, null):Bool;
     public var draw(get, null):Draw2D;
     public var matrix:Matrix = new Matrix();
 
@@ -92,6 +93,7 @@ class Renderer {
     private var __depthTestStack:Array<Bool> = [];
     private var __depthWriteStack:Array<Bool> = [];
     private var __frameCount:Int = 0;
+    private var __frameActive:Bool = false;
     
     private var __diagnostics:RendererDiagnostics = new RendererDiagnostics();
     private var __scissorEnabled:Bool = false;
@@ -143,6 +145,7 @@ class Renderer {
 
     public function beginFrame():Void {
         if (__released) throw "Cannot begin a frame on a released Renderer";
+        if (__frameActive) throw "Renderer frame is already active";
         clearScissorStack();
         __blendStack = [];
         __depthTestStack = [];
@@ -156,15 +159,18 @@ class Renderer {
         __currentBlendSource = -1;
         __currentBlendDestination = -1;
         __frameCount++;
+        __frameActive = true;
         __diagnostics.beginFrame();
     }
 
     public function endFrame():Void {
+        if (!__frameActive) throw "Cannot end a frame when no Renderer frame is active";
         clearScissorStack();
         __matrixStack = [];
         __blendStack = [];
         __depthTestStack = [];
         __depthWriteStack = [];
+        __frameActive = false;
     }
 
     public function pushMatrix():Void {
@@ -993,6 +999,10 @@ class Renderer {
         }
     }
 
+    public function uploadStreamingData(bufferId:Int, vertices:Vertices, indices:Indices, capacity:Int):Void {
+        orphanAndUploadData(bufferId, vertices, indices, capacity);
+    }
+
     public function deleteBuffers(bufferId:Int):Void {
         var buffersObj = buffers.get(bufferId);
         if (buffersObj == null) return;
@@ -1801,6 +1811,10 @@ class Renderer {
 
     private function get_released():Bool {
         return __released;
+    }
+
+    private function get_frameActive():Bool {
+        return __frameActive;
     }
 
     private function get_draw():Draw2D {

@@ -5,11 +5,14 @@ import data.Vertices;
 import math.Matrix;
 import shaders.ColoredShader;
 import shaders.SpriteShader;
+import types.BlendMode;
+import types.BlendFactors;
 
 typedef Draw2DOptions = {
     ?color:Array<Float>,
     ?tint:Array<Float>,
     ?opacity:Float,
+    ?blend:BlendMode,
     ?source:Int,
     ?destination:Int
 }
@@ -73,9 +76,34 @@ class Draw2D {
     }
 
     private function getBlend(options:Null<Draw2DOptions>):{source:Int, destination:Int} {
+        var source:Int;
+        var destination:Int;
+        if (options != null && options.blend != null) {
+            switch (options.blend) {
+                case None:
+                    source = GL.ONE;
+                    destination = BlendFactors.ZERO;
+                case Alpha:
+                    source = GL.SRC_ALPHA;
+                    destination = GL.ONE_MINUS_SRC_ALPHA;
+                case Additive:
+                    source = GL.SRC_ALPHA;
+                    destination = GL.ONE;
+                case Premultiplied:
+                    source = GL.ONE;
+                    destination = GL.ONE_MINUS_SRC_ALPHA;
+                default:
+                    throw "Unsupported Draw2D blend mode";
+            }
+        } else {
+            source = GL.SRC_ALPHA;
+            destination = GL.ONE_MINUS_SRC_ALPHA;
+        }
+        if (options != null && options.source != null) source = options.source;
+        if (options != null && options.destination != null) destination = options.destination;
         return {
-            source: options != null && options.source != null ? options.source : GL.SRC_ALPHA,
-            destination: options != null && options.destination != null ? options.destination : GL.ONE_MINUS_SRC_ALPHA
+            source: source,
+            destination: destination
         };
     }
 
@@ -126,6 +154,10 @@ class Draw2D {
         var blend = getBlend(options);
         __renderer.submit(programInfo, __colorShader, __colorBufferId,
             GL.TRIANGLES, indices.length, blend.source, blend.destination);
+    }
+
+    public function rectangle(x:Float, y:Float, width:Float, height:Float, ?options:Draw2DOptions):Void {
+        rect(x, y, width, height, options);
     }
 
     public function line(x1:Float, y1:Float, x2:Float, y2:Float, ?options:Draw2DOptions):Void {

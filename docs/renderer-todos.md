@@ -226,3 +226,19 @@ framebuffer validation.
   cohesive internal program/reflection, resource/target and render-state
   components as needed, while keeping the public 2D entry point small.
   Avoid exposing raw internals or adding abstractions without a caller.
+
+## P3 - Polishing
+- [x] Audit public renderer API names and lifecycle
+  - `beginFrame()` / `endFrame()` are the explicit lifecycle.
+  - `render()` remains a compatibility alias for existing callers.
+  - `frameActive` exposes whether an explicit frame is active.
+  - `uploadStreamingData()` is the clear-name streaming alias; `orphanAndUploadData()` remains compatible.
+- [x] Polish the Draw2D API and typed options
+  - `Draw2D` exposes `rect()`/`rectangle()`, `line()`, `sprite()`, and scoped opacity.
+  - Typed `BlendMode` presets and raw blend-factor overrides are supported.
+- [x] Clarify submit() as a low-level submission primitive
+  - `submit()` validates one standard program/buffer/blend/uniform/draw sequence.
+  - `DisplayObject.render()` remains object-specific and owns its shader, matrix, updates, and ordering.
+- [ ] Add focused renderer pixel/readback regression tests
+- [ ] Implement compatible 2D batching
+- [ ] Split renderer responsibilities internally
