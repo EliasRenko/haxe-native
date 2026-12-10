@@ -14,6 +14,7 @@ import data.UniformInfo;
 import types.AttributeFormat;
 import types.UniformFormat;
 import ds.SlotArray;
+import ds.GenerationalSlotArray;
 import GL;
 import Logger;
 import Logger.LogCategory;
@@ -32,11 +33,13 @@ class Buffers {
 	public var vbo:UInt32;
 	public var ebo:UInt32;
     public var programInfo:ProgramInfo;
+    public var owner:Renderer;
 
-    public function new(vbo:UInt32, ebo:UInt32, programInfo:ProgramInfo) {
+    public function new(vbo:UInt32, ebo:UInt32, programInfo:ProgramInfo, owner:Renderer) {
         this.vbo = vbo;
         this.ebo = ebo;
         this.programInfo = programInfo;
+        this.owner = owner;
     }
 }
 
@@ -63,6 +66,8 @@ class Renderer {
     public var diagnostics(get, null):RendererDiagnostics;
     public var scissorEnabled(get, null):Bool;
     public var scissorStackDepth(get, null):Int;
+    public var scissorRect(get, null):Null<ScissorRect>;
+    public var released(get, null):Bool;
     public var matrix:Matrix = new Matrix();
 
     // Privates
@@ -73,6 +78,11 @@ class Renderer {
     private var __currentBlendSource:Int = -1;
     private var __currentBlendDestination:Int = -1;
     private var __activeFramebufferId:Int = -1;
+    private var __framebufferStack:Array<Int> = [];
+    private var __viewportStack:Array<{x:Int, y:Int, width:Int, height:Int}> = [];
+    private var __viewportX:Int = 0;
+    private var __viewportY:Int = 0;
+    private var __matrixStack:Array<Matrix> = [];
     private var __frameCount:Int = 0;
     
     private var __diagnostics:RendererDiagnostics = new RendererDiagnostics();
@@ -82,13 +92,14 @@ class Renderer {
     private var __viewportWidth:Int = 0;
     private var __viewportHeight:Int = 0;
     private var __programInfos:Array<ProgramInfo> = new Array<ProgramInfo>();
+    private var __released:Bool = false;
     private var __clearRed:Float = 0.1;
     private var __clearGreen:Float = 0.1;
     private var __clearBlue:Float = 0.15;
     private var __clearAlpha:Float = 1.0;
 
-    private var buffers:SlotArray<Buffers> = new SlotArray<Buffers>(32);
-    private var framebuffers:SlotArray<Framebuffer> = new SlotArray<Framebuffer>(8);
+    private var buffers:GenerationalSlotArray<Buffers> = new GenerationalSlotArray<Buffers>(32);
+    private var framebuffers:GenerationalSlotArray<Framebuffer> = new GenerationalSlotArray<Framebuffer>(8);
     private var textures:Array<Texture> = [];
 
     private var currentProgram:Int = -1;
@@ -118,6 +129,11 @@ class Renderer {
     
     // TODO: Rename and clarify the purpose of this function
     public function render():Void {
+        beginFrame();
+    }
+
+    public function beginFrame():Void {
+        if (__released) throw "Cannot begin a frame on a released Renderer";
         clearScissorStack();
         currentProgram = -1;
         currentVao = 0;
@@ -130,7 +146,18 @@ class Renderer {
         __diagnostics.beginFrame();
     }
 
+    public function pushMatrix():Void {
+        __matrixStack.push(Matrix.copy(matrix));
+    }
+
+    public function popMatrix():Bool {
+        if (__matrixStack.length == 0) return false;
+        matrix = __matrixStack.pop();
+        return true;
+    }
+
     public function release():Void {
+        if (__released) return;
         // Reset render state
         clearScissorStack();
         setDepthTest(true);
@@ -140,6 +167,9 @@ class Renderer {
         if (__activeFramebufferId >= 0) {
             unbindFramebuffer(__activeFramebufferId);
         }
+        __framebufferStack = [];
+        __viewportStack = [];
+        __matrixStack = [];
 
         for (framebuffer in framebuffers) {
             disposeFramebufferResources(framebuffer, true);
@@ -159,6 +189,7 @@ class Renderer {
             programInfo.release(this);
         }
         __programInfos = [];
+        __released = true;
 
         Logger.logInfo(LogCategory.RENDERER, "Renderer cleanup complete");
     }
@@ -168,6 +199,10 @@ class Renderer {
     public function useProgram(programInfo:ProgramInfo):Void {
         if (programInfo == null || programInfo.program <= 0 || programInfo.vao <= 0) {
             throw "Cannot use an invalid or released ProgramInfo";
+        }
+        if (__released) throw "Cannot use a released Renderer";
+        if (programInfo.owner != null && programInfo.owner != this) {
+            throw "Cannot use a ProgramInfo owned by another Renderer";
         }
         if (programInfo.program != currentProgram || programInfo.vao != currentVao) {
             GL.useProgram(programInfo.program);
@@ -231,6 +266,35 @@ class Renderer {
         }
     }
 
+    public function submit(
+        programInfo:ProgramInfo,
+        shader:Shader,
+        bufferId:Int,
+        mode:Int,
+        count:Int,
+        source:Int,
+        destination:Int,
+        indexed:Bool = true,
+        first:Int = 0
+    ):Void {
+        if (__released) throw "Cannot submit draw commands on a released Renderer";
+        if (programInfo == null || programInfo.released) throw "Cannot submit with a released ProgramInfo";
+        if (shader == null) throw "Cannot submit without a Shader";
+        if (count <= 0) throw "Draw count must be positive";
+        if (first < 0) throw "Draw first vertex must not be negative";
+
+        useProgram(programInfo);
+        bindBuffers(bufferId, programInfo.vertexStride);
+        setBlendFunction(source, destination);
+        renderUniforms(programInfo, shader);
+
+        if (indexed) {
+            drawElements(mode, count);
+        } else {
+            drawArrays(mode, first, count);
+        }
+    }
+
     private function getPrimitiveCount(mode:Int, count:Int):Int {
         if (count <= 0) return 0;
         if (mode == GL.POINTS) return count;
@@ -243,6 +307,7 @@ class Renderer {
     }
 
     public function createProgramInfo(name:String, vertexSource:String, fragmentSource:String):ProgramInfo {
+        if (__released) throw "Cannot create a shader program on a released Renderer";
         var program = compileProgram(name, vertexSource, fragmentSource);
 
         var introspection = try {
@@ -266,7 +331,8 @@ class Renderer {
             vao,
             introspection.attributes,
             introspection.uniforms,
-            introspection.vertexStride
+            introspection.vertexStride,
+            this
         );
         initializeSamplerUnits(programInfo);
 
@@ -738,6 +804,9 @@ class Renderer {
 
     private function bindTextureUniform(textureUnit:Int, texture:Texture):Void {
         if (texture == null) throw "Texture uniform has no texture value";
+        if (__released) throw "Cannot bind textures on a released Renderer";
+        if (texture.disposed == true || texture.id <= 0) throw "Cannot bind a disposed Texture";
+        if (texture.owner != null && texture.owner != this) throw "Cannot use a texture owned by another Renderer";
         GL.activeTexture(GL.TEXTURE0 + textureUnit);
         GL.bindTexture(texture.target, texture.id);
         if (__diagnostics.enabled) __diagnostics.textureBindings++;
@@ -745,6 +814,9 @@ class Renderer {
 
     public function disposeProgramInfo(programInfo:ProgramInfo):Void {
         if (programInfo == null || programInfo.released) return;
+        if (programInfo.owner != null && programInfo.owner != this) {
+            throw "Cannot dispose a ProgramInfo owned by another Renderer";
+        }
         if (programInfo.vao != 0) {
             var vaos = [programInfo.vao];
             GL.deleteVertexArrays(1, untyped __cpp__("(const unsigned int*)&{0}[0]", vaos));
@@ -768,10 +840,14 @@ class Renderer {
     // ===== BUFFERS =====
 
 	public function bindBuffers(bufferId:Int, stride:Int):Void {
+        if (__released) throw "Cannot bind buffers on a released Renderer";
 		var buffersObjs = buffers.get(bufferId);
 		if (buffersObjs == null) {
 			throw "Buffers not found for bufferId: " + bufferId;
 		}
+        if (buffersObjs.owner != this) {
+            throw "Cannot use a buffer owned by another Renderer";
+        }
         if (stride <= 0) {
             throw "Buffer stride must be positive";
         }
@@ -792,6 +868,7 @@ class Renderer {
 	}
 
     public function createBuffers(programInfoIndex:Int):Int {
+        if (__released) throw "Cannot create buffers on a released Renderer";
         if (programInfoIndex < 0 || programInfoIndex >= __programInfos.length) {
             throw "ProgramInfo index out of range: " + programInfoIndex;
         }
@@ -802,7 +879,7 @@ class Renderer {
         GL.genBuffers(1, RawPointer.addressOf(vbo));
         GL.genBuffers(1, RawPointer.addressOf(ebo));
 
-        var bufferId = buffers.add(new Buffers(vbo, ebo, __programInfos[programInfoIndex]));
+        var bufferId = buffers.add(new Buffers(vbo, ebo, __programInfos[programInfoIndex], this));
         __diagnostics.liveBuffers++;
         return bufferId;
     }
@@ -815,6 +892,8 @@ class Renderer {
     public function uploadData(bufferId:Int, vertices:Vertices, indices:Indices):Void {
         var bufferInfo = getBuffers(bufferId);
         if (bufferInfo == null) throw "Buffers not found for bufferId: " + bufferId;
+        if (__released) throw "Cannot upload data on a released Renderer";
+        if (bufferInfo.owner != this) throw "Cannot use a buffer owned by another Renderer";
         if (vertices == null) throw "Cannot upload null vertex data";
         if (indices == null) throw "Cannot upload null index data";
 
@@ -844,6 +923,8 @@ class Renderer {
     public function orphanAndUploadData(bufferId:Int, vertices:Vertices, indices:Indices, maxBufferSize:Int):Void {
         var bufferInfo = getBuffers(bufferId);
         if (bufferInfo == null) throw "Buffers not found for bufferId: " + bufferId;
+        if (__released) throw "Cannot upload data on a released Renderer";
+        if (bufferInfo.owner != this) throw "Cannot use a buffer owned by another Renderer";
         if (vertices == null) throw "Cannot upload null vertex data";
         if (indices == null) throw "Cannot upload null index data";
         if (maxBufferSize <= 0) throw "Orphan buffer size must be positive";
@@ -877,6 +958,9 @@ class Renderer {
     public function deleteBuffers(bufferId:Int):Void {
         var buffersObj = buffers.get(bufferId);
         if (buffersObj == null) return;
+        if (buffersObj.owner != null && buffersObj.owner != this) {
+            throw "Cannot delete a buffer owned by another Renderer";
+        }
 
         if (currentVbo == buffersObj.vbo) {
             currentVbo = 0;
@@ -898,6 +982,7 @@ class Renderer {
      * Upload TextureData to OpenGL and return Texture object
      */
     public function uploadTexture(textureData:TextureData):Texture {
+        if (__released) throw "Cannot upload textures on a released Renderer";
         if (textureData == null) {
             Logger.logError(LogCategory.RENDERER, "Cannot upload null texture data");
             return null;
@@ -967,7 +1052,9 @@ class Renderer {
             height: textureData.height,
             bpp: textureData.bytesPerPixel,
             target: GL.TEXTURE_2D,
-            src: textureData.src
+            src: textureData.src,
+            disposed: false,
+            owner: this
         };
         textures.push(texture);
         __diagnostics.liveTextures = textures.length;
@@ -976,6 +1063,7 @@ class Renderer {
     }
 
     public function createRenderTargetTexture(width:Int, height:Int, internalFormat:Int, format:Int, type:Int):Texture {
+        if (__released) throw "Cannot create textures on a released Renderer";
         if (width <= 0 || height <= 0) {
             throw "Render-target texture dimensions must be positive";
         }
@@ -999,7 +1087,9 @@ class Renderer {
             height: height,
             bpp: format == GL.RGBA ? 4 : format == GL.RGB ? 3 : format == GL.RG ? 2 : 1,
             target: GL.TEXTURE_2D,
-            src: ""
+            src: "",
+            disposed: false,
+            owner: this
         };
         textures.push(texture);
         __diagnostics.liveTextures = textures.length;
@@ -1007,7 +1097,10 @@ class Renderer {
     }
 
     public function disposeTexture(texture:Texture):Void {
-        if (texture == null) return;
+        if (texture == null || texture.disposed == true) return;
+        if (texture.owner != null && texture.owner != this) {
+            throw "Cannot dispose a texture owned by another Renderer";
+        }
 
         var textureId = texture.id;
         var found = false;
@@ -1023,6 +1116,8 @@ class Renderer {
             var textureIds = [textureId];
             GL.deleteTextures(1, untyped __cpp__("(unsigned int*)&{0}[0]", textureIds));
         }
+        texture.disposed = true;
+        texture.id = 0;
         __diagnostics.liveTextures = textures.length;
     }
 
@@ -1197,6 +1292,18 @@ class Renderer {
         disableScissor();
     }
 
+    public function withScissor(x:Int, y:Int, width:Int, height:Int, draw:Void->Void):Void {
+        if (draw == null) throw "Scissor draw action cannot be null";
+        pushScissor(x, y, width, height);
+        try {
+            draw();
+        } catch (error:Dynamic) {
+            popScissor();
+            throw error;
+        }
+        popScissor();
+    }
+
     private function applyScissor(rect:ScissorRect):Void {
         var glY = __viewportHeight - (rect.y + rect.height);
         GL.scissor(rect.x, glY, rect.width, rect.height);
@@ -1225,6 +1332,7 @@ class Renderer {
     // ===== FRAMEBUFFERS =====
 
 	public function createFramebuffer(width:Int, height:Int, textureConfigs:Array<FramebufferTextureConfig>, useDepthRenderbuffer:Bool = false):Int {
+        if (__released) throw "Cannot create framebuffers on a released Renderer";
         if (width <= 0 || height <= 0) {
             throw "Framebuffer dimensions must be positive";
         }
@@ -1254,7 +1362,7 @@ class Renderer {
             }
         }
 
-        var framebuffer = new Framebuffer(width, height, textureConfigs.copy(), useDepthRenderbuffer);
+        var framebuffer = new Framebuffer(width, height, textureConfigs.copy(), useDepthRenderbuffer, this);
         framebuffer.fbo = GL.createFramebuffer();
         if (framebuffer.fbo == 0) {
             throw "Failed to create OpenGL framebuffer";
@@ -1269,6 +1377,15 @@ class Renderer {
         var framebufferId = framebuffers.add(framebuffer);
         __diagnostics.liveFramebuffers++;
         return framebufferId;
+    }
+
+    public function createColorFramebuffer(width:Int, height:Int, useDepthRenderbuffer:Bool = false):Int {
+        return createFramebuffer(width, height, [{
+            attachment: GL.COLOR_ATTACHMENT0,
+            internalFormat: GL.RGBA8,
+            format: GL.RGBA,
+            type: GL.UNSIGNED_BYTE
+        }], useDepthRenderbuffer);
     }
 
     public function getFramebufferTexture(frameBufferId:Int, attachment:Int):Texture {
@@ -1293,7 +1410,8 @@ class Renderer {
             width,
             height,
             framebuffer.textureConfigs.copy(),
-            framebuffer.hasDepthRenderbuffer
+            framebuffer.hasDepthRenderbuffer,
+            this
         );
         replacement.fbo = GL.createFramebuffer();
         if (replacement.fbo == 0) {
@@ -1325,6 +1443,10 @@ class Renderer {
         var framebuffer = framebuffers.get(frameBufferId);
         if (framebuffer == null) {
             throw "Framebuffer with ID " + frameBufferId + " not found";
+        }
+        if (__released) throw "Cannot use framebuffers on a released Renderer";
+        if (framebuffer.owner != null && framebuffer.owner != this) {
+            throw "Cannot use a framebuffer owned by another Renderer";
         }
         return framebuffer;
     }
@@ -1416,17 +1538,22 @@ class Renderer {
     }
 
     public function bindFramebuffer(frameBufferId:Int):Void {
-        if (__activeFramebufferId >= 0) {
-            throw "Cannot bind framebuffer " + frameBufferId
-                + " while framebuffer " + __activeFramebufferId + " is active";
-        }
-
         var framebuffer = getFramebufferOrThrow(frameBufferId);
+        __framebufferStack.push(__activeFramebufferId);
+        __viewportStack.push({
+            x: __viewportX,
+            y: __viewportY,
+            width: __viewportWidth,
+            height: __viewportHeight
+        });
         GL.bindFramebuffer(GL.FRAMEBUFFER, framebuffer.fbo);
+        __activeFramebufferId = frameBufferId;
         __viewportWidth = framebuffer.width;
         __viewportHeight = framebuffer.height;
+        __viewportX = 0;
+        __viewportY = 0;
+        clearScissorStack();
         setViewport(0, 0, framebuffer.width, framebuffer.height);
-        __activeFramebufferId = frameBufferId;
         if (__diagnostics.enabled) __diagnostics.framebufferBindings++;
 	}
 	
@@ -1435,19 +1562,58 @@ class Renderer {
             throw "Framebuffer " + frameBufferId + " is not the active render target";
         }
 
-        __activeFramebufferId = -1;
-        GL.bindFramebuffer(GL.FRAMEBUFFER, 0);
-        var size = app.window.getWindowSizeInPixels();
-        __viewportWidth = size.width;
-        __viewportHeight = size.height;
-        setViewport(0, 0, size.width, size.height);
+        var previousFramebuffer = __framebufferStack.length > 0
+            ? __framebufferStack.pop()
+            : -1;
+        var previousViewport = __viewportStack.length > 0
+            ? __viewportStack.pop()
+            : null;
+
+        __activeFramebufferId = previousFramebuffer;
+        if (previousFramebuffer >= 0) {
+            var framebuffer = getFramebufferOrThrow(previousFramebuffer);
+            GL.bindFramebuffer(GL.FRAMEBUFFER, framebuffer.fbo);
+            __viewportWidth = framebuffer.width;
+            __viewportHeight = framebuffer.height;
+        } else {
+            GL.bindFramebuffer(GL.FRAMEBUFFER, 0);
+            var size = app.window.getWindowSizeInPixels();
+            __viewportWidth = size.width;
+            __viewportHeight = size.height;
+        }
+
+        clearScissorStack();
+        if (previousViewport != null) {
+            __viewportX = previousViewport.x;
+            __viewportY = previousViewport.y;
+            setViewport(previousViewport.x, previousViewport.y,
+                previousViewport.width, previousViewport.height);
+        } else {
+            __viewportX = 0;
+            __viewportY = 0;
+            resetViewport();
+        }
         if (__diagnostics.enabled) __diagnostics.framebufferBindings++;
 	}
+
+    public function withFramebuffer(frameBufferId:Int, draw:Void->Void):Void {
+        if (draw == null) throw "Framebuffer draw action cannot be null";
+        bindFramebuffer(frameBufferId);
+        try {
+            draw();
+        } catch (error:Dynamic) {
+            unbindFramebuffer(frameBufferId);
+            throw error;
+        }
+        unbindFramebuffer(frameBufferId);
+    }
 	
     public function disposeFramebuffer(frameBufferId:Int):Void {
         var framebuffer = framebuffers.get(frameBufferId);
-        if (framebuffer == null) {
-            throw "Framebuffer with ID " + frameBufferId + " not found";
+        if (framebuffer == null) return;
+        if (__released) throw "Cannot dispose framebuffers on a released Renderer";
+        if (framebuffer.owner != null && framebuffer.owner != this) {
+            throw "Cannot dispose a framebuffer owned by another Renderer";
         }
         if (__activeFramebufferId == frameBufferId) {
             throw "Cannot dispose framebuffer " + frameBufferId + " while it is bound";
@@ -1462,11 +1628,15 @@ class Renderer {
     public function setViewport(x:Int, y:Int, width:Int, height:Int):Void {
         if (x < 0 || y < 0 || width <= 0 || height <= 0)
             throw "Viewport requires a nonnegative position and positive dimensions";
+        __viewportX = x;
+        __viewportY = y;
         GL.viewport(x, __viewportHeight - y - height, width, height);
     }
 
     /** Restore the full viewport of the current render target. */
     public function resetViewport():Void {
+        __viewportX = 0;
+        __viewportY = 0;
         GL.viewport(0, 0, __viewportWidth, __viewportHeight);
     }
 
@@ -1502,6 +1672,14 @@ class Renderer {
 
     private function get_scissorStackDepth():Int {
         return __scissorStack.length;
+    }
+
+    private function get_scissorRect():Null<ScissorRect> {
+        return __scissorEnabled ? copyScissor(__scissorRect) : null;
+    }
+
+    private function get_released():Bool {
+        return __released;
     }
 
     private function get_diagnostics():RendererDiagnostics {

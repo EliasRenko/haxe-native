@@ -114,22 +114,15 @@ abstract class ScreenPass extends DisplayObject {
     public function render(renderer:Renderer):Void {
         updateBuffers(renderer);
 
-		// 1. Get the program info for the current shader program
         var programInfo = renderer.getProgramInfo(shader.programInfoIndex);
-
-		// 2. Use the shader program (binds the program and VAO)
-		renderer.useProgram(programInfo);
-
-		// 3. Bind the buffers (VAO) for this object
-		renderer.bindBuffers(__bufferId, programInfo.vertexStride);
-
-		// 4. Set the blending factors for transparency
-		renderer.setBlendFunction(blending.source, blending.destination);
-
-		// 5. Set the uniform values for the shader program
-		renderer.renderUniforms(programInfo, shader);
-
-		// 6. Draw the object using the specified mode and count
-		renderer.drawElements(mode, indices.length);
+        renderer.submit(
+            programInfo,
+            shader,
+            __bufferId,
+            mode,
+            indices.length,
+            blending.source,
+            blending.destination
+        );
     }
 }

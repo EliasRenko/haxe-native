@@ -6,5 +6,7 @@ typedef Texture = {
     bpp:Int,
     target:Int,
     id:Int,
-    src:String
+    src:String,
+    ?disposed:Bool,
+    ?owner:Renderer
 }

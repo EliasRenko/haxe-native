@@ -14,6 +14,7 @@ class ProgramInfo {
 	public var name(get, null):String;
 	public var vertexStride(get, null):UInt;
 	public var released(get, null):Bool;
+	public var owner(get, null):Renderer;
 
 	// Privates
 	private var __vao:Int;
@@ -23,18 +24,23 @@ class ProgramInfo {
 	private var __uniformInfos:Array<data.UniformInfo>;
 	private var __vertexStride:UInt;
 	private var __released:Bool = false;
+	private var __owner:Renderer;
 
-	public function new(name:String, program:Program, vao:Int, attributeInfos:Array<data.AttributeInfo>, uniformInfos:Array<data.UniformInfo>, vertexStride:UInt) {
+	public function new(name:String, program:Program, vao:Int, attributeInfos:Array<data.AttributeInfo>, uniformInfos:Array<data.UniformInfo>, vertexStride:UInt, ?owner:Renderer) {
 		__name = name;
 		__program = program;
 		__vao = vao;
 		__attributeInfos = attributeInfos;
 		__uniformInfos = uniformInfos;
 		__vertexStride = vertexStride;
+		__owner = owner;
 	}
 
 	public function release(renderer:Renderer):Void {
 		if (__released) return;
+		if (__owner != null && __owner != renderer) {
+			throw "Cannot release a ProgramInfo owned by another Renderer";
+		}
 		renderer.disposeProgramInfo(this);
 	}
 
@@ -71,6 +77,10 @@ class ProgramInfo {
 
 	private function get_released():Bool {
 		return __released;
+	}
+
+	private function get_owner():Renderer {
+		return __owner;
 	}
 
 	private function get_vertexStride():UInt {

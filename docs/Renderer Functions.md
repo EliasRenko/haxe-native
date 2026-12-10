@@ -7,12 +7,16 @@ Helper-class methods and proposed APIs are not included.
 
 - `new(app)` — Initializes the renderer, loads registered shaders, and sets initial render state.
 - `render()` — Begins a render frame by resetting cached bindings and scissor state, and updating frame diagnostics.
+- `beginFrame()` — Explicit frame-begin operation; `render()` remains an alias for compatibility.
+- `pushMatrix()` — Saves a copy of the current renderer matrix.
+- `popMatrix()` — Restores the previous matrix; returns `false` when the stack is empty.
 - `release()` — Releases renderer-owned framebuffers, buffers, textures, and shader programs.
 - `useProgram(programInfo)` — Activates the shader program and vertex array, avoiding redundant state changes.
 - `getProgramInfo(index)` — Returns a shader program by index; throws if the index is out of range.
 - `renderUniforms(programInfo, shader)` — Applies the shader's uniform values to the matching program uniforms.
 - `drawElements(mode, count)` — Issues an indexed draw call and updates draw diagnostics.
 - `drawArrays(mode, first, count)` — Issues a non-indexed draw call and updates draw diagnostics.
+- `submit(programInfo, shader, bufferId, mode, count, source, destination, indexed, first)` — Validates and performs one program, buffer, blend, uniform, and draw submission.
 - `createProgramInfo(name, vertexSource, fragmentSource)` — Compiles a shader program, inspects its inputs, creates its vertex array, and registers the resulting program info.
 - `disposeProgramInfo(programInfo)` — Deletes the program's vertex array and shader program.
 - `bindBuffers(bufferId, stride)` — Binds the selected vertex and index buffers.
@@ -35,11 +39,14 @@ Helper-class methods and proposed APIs are not included.
 - `popScissor()` — Restores the previous clip; returns `false` if the scissor stack is empty.
 - `disableScissor()` — Disables scissor testing if it is currently enabled.
 - `clearScissorStack()` — Clears saved clips and disables scissor testing.
+- `withScissor(x, y, width, height, draw)` — Pushes a nested clip and restores the previous clip on success or failure.
 - `createFramebuffer(width, height, textureConfigs, useDepthRenderbuffer)` — Creates and registers a framebuffer with the requested texture attachments and optional depth renderbuffer.
+- `createColorFramebuffer(width, height, useDepthRenderbuffer)` — Creates a simple RGBA8 color target with optional depth renderbuffer.
 - `getFramebufferTexture(frameBufferId, attachment)` — Returns a framebuffer texture for the specified attachment.
 - `resizeFramebuffer(frameBufferId, width, height)` — Recreates a framebuffer's attachments at the requested size.
 - `bindFramebuffer(frameBufferId)` — Binds a framebuffer and sets the viewport to its dimensions.
 - `unbindFramebuffer(frameBufferId)` — Unbinds the active framebuffer and restores the window-sized viewport.
+- `withFramebuffer(frameBufferId, draw)` — Binds a target, runs a draw action, and restores the previous target and viewport on success or failure.
 - `disposeFramebuffer(frameBufferId)` — Deletes and unregisters a framebuffer and its attachments.
 - `setViewport(x, y, width, height)` — Sets a top-left-origin viewport within the current render target.
 - `resetViewport()` — Restores the full viewport of the current render target.
@@ -52,21 +59,9 @@ Helper-class methods and proposed APIs are not included.
 - `diagnostics` — The renderer diagnostics object.
 - `scissorEnabled` — Whether scissor testing is enabled.
 - `scissorStackDepth` — The number of saved scissor rectangles.
+- `scissorRect` — A copy of the active top-left-origin clip, or `null` when clipping is disabled.
+- `released` — Whether renderer resources have been released.
 - `matrix` — The current renderer transform matrix.
-
-## Current limitations
-
-The following names from earlier drafts are proposals, not implemented public
-members of `Renderer`:
-
-- `submit(...)`
-- `pushMatrix()` / `popMatrix()`
-- `withFramebuffer(...)`
-- `withScissor(...)`
-- `scissorRect`
-
-A public `scissorRect` property is not currently implemented. Use
-`scissorEnabled` and `scissorStackDepth` to inspect current scissor state.
 
 ## Private functions
 
@@ -115,4 +110,6 @@ A public `scissorRect` property is not currently implemented. Use
 - `get_frameCount()` — Returns the current frame count for the `frameCount` property.
 - `get_scissorEnabled()` — Returns whether scissor testing is enabled.
 - `get_scissorStackDepth()` — Returns the number of saved scissor rectangles.
+- `get_scissorRect()` — Returns a copy of the active clip, or `null`.
+- `get_released()` — Returns whether the renderer has been released.
 - `get_diagnostics()` — Returns the renderer diagnostics object.

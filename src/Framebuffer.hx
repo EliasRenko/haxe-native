@@ -20,11 +20,13 @@ class Framebuffer {
     public var width:Int;
     public var height:Int;
     public var hasDepthRenderbuffer:Bool;
+    public var owner:Renderer;
 
-	public function new(width:Int, height:Int, textureConfigs:Array<FramebufferTextureConfig>, useDepthRenderbuffer:Bool) {
+	public function new(width:Int, height:Int, textureConfigs:Array<FramebufferTextureConfig>, useDepthRenderbuffer:Bool, ?owner:Renderer) {
 		this.width = width;
 		this.height = height;
 		this.textureConfigs = textureConfigs;
 		this.hasDepthRenderbuffer = useDepthRenderbuffer;
+        this.owner = owner;
 	}
 }

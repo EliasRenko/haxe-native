@@ -93,23 +93,16 @@ class Image extends DisplayObject {
 		Matrix.multiplyInto(__finalMatrix, __transform.matrix, renderer.matrix);
 		shader.setUniform("uMatrix", __finalMatrix.data);
 
-		// 1. Get the program info for the current shader program
-		var programInfo = renderer.getProgramInfo(shader.programInfoIndex);
-
-		// 2. Use the shader program (binds the program and VAO)
-		renderer.useProgram(programInfo);
-
-		// 3. Bind the buffers (VAO) for this object
-		renderer.bindBuffers(__bufferId, programInfo.vertexStride);
-
-		// 4. Set the blending factors for transparency
-		renderer.setBlendFunction(blending.source, blending.destination);
-
-		// 5. Set the uniform values for the shader program
-		renderer.renderUniforms(programInfo, shader);
-
-		// 6. Draw the object using the specified mode and count
-		renderer.drawElements(mode, indices.length);
+        var programInfo = renderer.getProgramInfo(shader.programInfoIndex);
+        renderer.submit(
+            programInfo,
+            shader,
+            __bufferId,
+            mode,
+            indices.length,
+            blending.source,
+            blending.destination
+        );
 	}
 
 	private function assignShader():Shader {

@@ -81,16 +81,17 @@ framebuffer validation.
   up partial resources and ensure registry and diagnostics stay consistent.
   Test vertex, fragment, link and VAO-creation failures.
   ([Renderer](../src/Renderer.hx#L328))
-- [ ] **Make program, buffer and texture ownership safe.** Define one owner,
+- [x] **Make program, buffer and texture ownership safe.** Define one owner,
   idempotent disposal and invalid-use errors, including after renderer release.
   `ProgramInfo.release` changes handles to -1, but `disposeProgramInfo` checks
   only for zero; direct disposal also leaves the object registered. Textures
-  expose mutable GL IDs, and recycled `SlotArray` IDs can make stale buffer or
+  expose mutable GL IDs, and recycled renderer resource IDs can make stale buffer or
   framebuffer IDs refer to new resources. Use validated handles or an
   equivalent lifetime mechanism; test double disposal, stale handles, deletion
   while bound, cross-renderer use and shutdown ordering.
   ([ProgramInfo](../src/ProgramInfo.hx#L35),
   [Renderer](../src/Renderer.hx#L778),
+  [GenerationalSlotArray](../src/ds/GenerationalSlotArray.hx),
   [SlotArray](../src/ds/SlotArray.hx))
 - [x] **Validate texture uploads and pixel layout.** Check dimensions, bpp,
   allocation, byte length and any byte-view offset before creating a GL
@@ -168,7 +169,7 @@ framebuffer validation.
   and what happens after release or on context loss. Make invalid transitions
   explicit and test them.
   ([Renderer](../src/Renderer.hx#L218))
-- [ ] **Centralize repeated low-level submission.** Existing
+- [x] **Centralize repeated low-level submission.** Existing
   [Image](../src/display/Image.hx#L86) and
   [ScreenPass](../src/display/ScreenPass.hx#L96) repeat program, buffer, blend,
   uniforms and draw steps. Provide one validated submission path and migrate
