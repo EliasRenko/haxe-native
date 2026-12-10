@@ -45,10 +45,7 @@ using `ColoredBatch`, `LineBatch`, `TileManager` or `UIBatch`.
 
 ## Scoped state
 
-- `withScissor()` intersects or creates a nested clip and restores it.
 - `withFramebuffer()` restores the previous target and viewport.
-- `withBlendState()` restores blend enabled/factor state.
-- `withDepthState()` restores depth test/write state.
 - `renderer.draw.pushOpacity()` / `popOpacity()` / `withOpacity()` scope
   immediate opacity.
 - Scoped methods restore state even if the draw action throws.

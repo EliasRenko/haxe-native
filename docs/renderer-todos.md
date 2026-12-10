@@ -67,12 +67,13 @@ framebuffer validation.
   stride and alternating programs and buffers.
   ([Renderer](../src/Renderer.hx#L264),
   [uploads](../src/Renderer.hx#L832))
-- [x] **Make empty clips actually clip everything.** `setScissor` disables
+- [x] **Make empty clips actually clip everything.** `setScissor` previously disabled
   clipping for empty or out-of-bounds rectangles, so a disjoint nested
-  `pushScissor` can expose the whole target. Represent an enabled empty clip
-  separately from no clip; restore it correctly on pop. Recompute or explicitly
-  scope clips when the viewport/target changes. Test disjoint, zero-sized,
-  offscreen and nested clips, pop, resize and framebuffer switches.
+  clip can expose the whole target. The renderer now represents an enabled empty
+  clip separately from no clip and resets it at frame boundaries. Nested clip
+  stacks are intentionally object-owned; objects must restore their own previous
+  clip. Test disjoint, zero-sized, offscreen and nested clips, resize and
+  framebuffer switches.
   Deterministic GL pixel-readback coverage is also required.
   ([Renderer](../src/Renderer.hx#L1065))
 - [x] **Fail shader creation explicitly.** Compilation/link failure currently
@@ -228,6 +229,11 @@ framebuffer validation.
   Avoid exposing raw internals or adding abstractions without a caller.
 
 ## P3 - Polishing
+- [x] Add a backend-neutral renderer interface
+  - [IRenderer](../src/IRenderer.hx) defines the shared lifecycle, drawing,
+    resource, state, scissor, viewport, and framebuffer contract.
+  - Native [Renderer](../src/Renderer.hx) implements the interface.
+  - Future WebGLRenderer implementations can satisfy the same caller-facing API.
 - [x] Audit public renderer API names and lifecycle
   - `beginFrame()` / `endFrame()` are the explicit lifecycle.
   - `render()` remains a compatibility alias for existing callers.

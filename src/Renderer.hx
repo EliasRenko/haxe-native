@@ -62,14 +62,13 @@ class ScissorRect {
 }
 
 @:build(macros.ShaderRegistryMacro.build("shaders"))
-class Renderer {
+class Renderer implements IRenderer {
     
     // Publics
     public var app(get, null):App;
     public var frameCount(get, null):Int;
     public var diagnostics(get, null):RendererDiagnostics;
     public var scissorEnabled(get, null):Bool;
-    public var scissorStackDepth(get, null):Int;
     public var scissorRect(get, null):Null<ScissorRect>;
     public var released(get, null):Bool;
     public var frameActive(get, null):Bool;
@@ -88,17 +87,12 @@ class Renderer {
     private var __viewportStack:Array<{x:Int, y:Int, width:Int, height:Int}> = [];
     private var __viewportX:Int = 0;
     private var __viewportY:Int = 0;
-    private var __matrixStack:Array<Matrix> = [];
-    private var __blendStack:Array<{enabled:Bool, source:Int, destination:Int}> = [];
-    private var __depthTestStack:Array<Bool> = [];
-    private var __depthWriteStack:Array<Bool> = [];
     private var __frameCount:Int = 0;
     private var __frameActive:Bool = false;
     
     private var __diagnostics:RendererDiagnostics = new RendererDiagnostics();
     private var __scissorEnabled:Bool = false;
     private var __scissorRect:ScissorRect = new ScissorRect();
-    private var __scissorStack:Array<ScissorRect> = [];
     private var __viewportWidth:Int = 0;
     private var __viewportHeight:Int = 0;
     private var __programInfos:Array<ProgramInfo> = new Array<ProgramInfo>();
@@ -146,11 +140,7 @@ class Renderer {
     public function beginFrame():Void {
         if (__released) throw "Cannot begin a frame on a released Renderer";
         if (__frameActive) throw "Renderer frame is already active";
-        clearScissorStack();
-        __blendStack = [];
-        __depthTestStack = [];
-        __depthWriteStack = [];
-        __matrixStack = [];
+        //disableScissor();
         currentProgram = -1;
         currentVao = 0;
         currentVbo = 0;
@@ -165,28 +155,14 @@ class Renderer {
 
     public function endFrame():Void {
         if (!__frameActive) throw "Cannot end a frame when no Renderer frame is active";
-        clearScissorStack();
-        __matrixStack = [];
-        __blendStack = [];
-        __depthTestStack = [];
-        __depthWriteStack = [];
+        disableScissor();
         __frameActive = false;
-    }
-
-    public function pushMatrix():Void {
-        __matrixStack.push(Matrix.copy(matrix));
-    }
-
-    public function popMatrix():Bool {
-        if (__matrixStack.length == 0) return false;
-        matrix = __matrixStack.pop();
-        return true;
     }
 
     public function release():Void {
         if (__released) return;
         // Reset render state
-        clearScissorStack();
+        disableScissor();
         setDepthTest(true);
         setDepthWrite(true);
         setBlendMode(false);
@@ -196,7 +172,6 @@ class Renderer {
         }
         __framebufferStack = [];
         __viewportStack = [];
-        __matrixStack = [];
         if (__draw2D != null) {
             __draw2D.release();
             __draw2D = null;
@@ -1243,32 +1218,6 @@ class Renderer {
         }
     }
 
-    public function pushDepthState(testEnabled:Bool, writeEnabled:Bool):Void {
-        __depthTestStack.push(__currentDepthTest);
-        __depthWriteStack.push(__currentDepthWrite);
-        setDepthTest(testEnabled);
-        setDepthWrite(writeEnabled);
-    }
-
-    public function popDepthState():Bool {
-        if (__depthTestStack.length == 0 || __depthWriteStack.length == 0) return false;
-        setDepthTest(__depthTestStack.pop());
-        setDepthWrite(__depthWriteStack.pop());
-        return true;
-    }
-
-    public function withDepthState(testEnabled:Bool, writeEnabled:Bool, draw:Void->Void):Void {
-        if (draw == null) throw "Depth draw action cannot be null";
-        pushDepthState(testEnabled, writeEnabled);
-        try {
-            draw();
-        } catch (error:Dynamic) {
-            popDepthState();
-            throw error;
-        }
-        popDepthState();
-    }
-    
     public function setBlendMode(enabled:Bool):Void {
         if (__currentBlendMode != enabled) {
             if (enabled) {
@@ -1300,34 +1249,6 @@ class Renderer {
         }
     }
 
-    public function pushBlendState():Void {
-        __blendStack.push({
-            enabled: __currentBlendMode,
-            source: __currentBlendSource,
-            destination: __currentBlendDestination
-        });
-    }
-
-    public function popBlendState():Bool {
-        if (__blendStack.length == 0) return false;
-        var state = __blendStack.pop();
-        setBlendMode(state.enabled);
-        if (state.enabled) setBlendFunction(state.source, state.destination);
-        return true;
-    }
-
-    public function withBlendState(mode:BlendMode, draw:Void->Void):Void {
-        if (draw == null) throw "Blend draw action cannot be null";
-        pushBlendState();
-        try {
-            setBlendModeByType(mode);
-            draw();
-        } catch (error:Dynamic) {
-            popBlendState();
-            throw error;
-        }
-        popBlendState();
-    }
 
     // ===== SCISSOR CLIPPING =====
 
@@ -1372,41 +1293,6 @@ class Renderer {
         }
     }
 
-    public function pushScissor(x:Int, y:Int, width:Int, height:Int):Void {
-        __scissorStack.push(copyScissor(__scissorEnabled ? __scissorRect : null));
-
-        if (!__scissorEnabled) {
-            setScissor(x, y, width, height);
-            return;
-        }
-
-        var current = __scissorRect;
-        var x1 = current.x > x ? current.x : x;
-        var y1 = current.y > y ? current.y : y;
-        var x2 = (current.x + current.width) < (x + width)
-            ? current.x + current.width : x + width;
-        var y2 = (current.y + current.height) < (y + height)
-            ? current.y + current.height : y + height;
-
-        if (x2 <= x1 || y2 <= y1) {
-            setScissor(x1, y1, 0, 0);
-        } else {
-            setScissor(x1, y1, x2 - x1, y2 - y1);
-        }
-    }
-
-    public function popScissor():Bool {
-        if (__scissorStack.length == 0) return false;
-
-        var previous = __scissorStack.pop();
-        if (previous == null) {
-            disableScissor();
-        } else {
-            setScissor(previous.x, previous.y, previous.width, previous.height);
-        }
-        return true;
-    }
-
     public function disableScissor():Void {
         if (__scissorEnabled) {
             __scissorEnabled = false;
@@ -1418,22 +1304,6 @@ class Renderer {
         }
     }
 
-    public function clearScissorStack():Void {
-        __scissorStack = [];
-        disableScissor();
-    }
-
-    public function withScissor(x:Int, y:Int, width:Int, height:Int, draw:Void->Void):Void {
-        if (draw == null) throw "Scissor draw action cannot be null";
-        pushScissor(x, y, width, height);
-        try {
-            draw();
-        } catch (error:Dynamic) {
-            popScissor();
-            throw error;
-        }
-        popScissor();
-    }
 
     private function applyScissor(rect:ScissorRect):Void {
         var glY = __viewportHeight - (rect.y + rect.height);
@@ -1683,7 +1553,6 @@ class Renderer {
         __viewportHeight = framebuffer.height;
         __viewportX = 0;
         __viewportY = 0;
-        clearScissorStack();
         setViewport(0, 0, framebuffer.width, framebuffer.height);
         if (__diagnostics.enabled) __diagnostics.framebufferBindings++;
 	}
@@ -1713,7 +1582,6 @@ class Renderer {
             __viewportHeight = size.height;
         }
 
-        clearScissorStack();
         if (previousViewport != null) {
             __viewportX = previousViewport.x;
             __viewportY = previousViewport.y;
@@ -1799,10 +1667,6 @@ class Renderer {
 
     private function get_scissorEnabled():Bool {
         return __scissorEnabled;
-    }
-
-    private function get_scissorStackDepth():Int {
-        return __scissorStack.length;
     }
 
     private function get_scissorRect():Null<ScissorRect> {

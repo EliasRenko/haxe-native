@@ -3,14 +3,17 @@
 Function inventory for the current public surface of `Renderer` in `haxe-native/src/Renderer.hx`.
 Helper-class methods and proposed APIs are not included.
 
+The backend-neutral method contract is declared by [IRenderer.hx](../src/IRenderer.hx).
+Native `Renderer` implements it; a future WebGL renderer should implement the same
+interface and preserve these lifecycle, resource, state, submission, and target
+contracts.
+
 ## Public functions
 
 - `new(app)` — Initializes the renderer, loads registered shaders, and sets initial render state.
 - `render()` — Begins a render frame by resetting cached bindings and scissor state, and updating frame diagnostics.
 - `beginFrame()` — Explicit frame-begin operation; `render()` remains an alias for compatibility.
 - `endFrame()` — Clears frame-scoped state stacks.
-- `pushMatrix()` — Saves a copy of the current renderer matrix.
-- `popMatrix()` — Restores the previous matrix; returns `false` when the stack is empty.
 - `release()` — Releases renderer-owned framebuffers, buffers, textures, and shader programs.
 - `useProgram(programInfo)` — Activates the shader program and vertex array, avoiding redundant state changes.
 - `getProgramInfo(index)` — Returns a shader program by index; throws if the index is out of range.
@@ -38,16 +41,8 @@ Helper-class methods and proposed APIs are not included.
 - `setDepthWrite(enabled)` — Enables or disables writes to the depth buffer.
 - `setBlendMode(enabled)` — Enables or disables blending, using standard alpha factors when enabled.
 - `setBlendModeByType(mode)` — Applies an Alpha, Additive, Premultiplied, or disabled blend preset.
-- `pushBlendState()` / `popBlendState()` — Saves and restores blend enabled/factor state.
-- `withBlendState(mode, draw)` — Applies a blend preset inside a scoped action.
-- `pushDepthState(testEnabled, writeEnabled)` / `popDepthState()` — Saves and restores depth state.
-- `withDepthState(testEnabled, writeEnabled, draw)` — Runs a draw action with scoped depth state.
 - `setScissor(x, y, width, height)` — Sets a top-left-origin clip rectangle, clamped to the current render target.
-- `pushScissor(x, y, width, height)` — Saves the current clip and applies the intersection with the requested rectangle.
-- `popScissor()` — Restores the previous clip; returns `false` if the scissor stack is empty.
 - `disableScissor()` — Disables scissor testing if it is currently enabled.
-- `clearScissorStack()` — Clears saved clips and disables scissor testing.
-- `withScissor(x, y, width, height, draw)` — Pushes a nested clip and restores the previous clip on success or failure.
 - `createFramebuffer(width, height, textureConfigs, useDepthRenderbuffer)` — Creates and registers a framebuffer with the requested texture attachments and optional depth renderbuffer.
 - `createColorFramebuffer(width, height, useDepthRenderbuffer)` — Creates a simple RGBA8 color target with optional depth renderbuffer.
 - `getFramebufferTexture(frameBufferId, attachment)` — Returns a framebuffer texture for the specified attachment.
@@ -67,7 +62,6 @@ Helper-class methods and proposed APIs are not included.
 - `frameActive` — Whether a frame has been begun and not yet ended.
 - `diagnostics` — The renderer diagnostics object.
 - `scissorEnabled` — Whether scissor testing is enabled.
-- `scissorStackDepth` — The number of saved scissor rectangles.
 - `scissorRect` — A copy of the active top-left-origin clip, or `null` when clipping is disabled.
 - `released` — Whether renderer resources have been released.
 - `matrix` — The current renderer transform matrix.
@@ -138,7 +132,6 @@ Use `renderer.draw.rect(...)`, `renderer.draw.line(...)`, or
 - `get_app()` — Returns the associated application instance for the `app` property.
 - `get_frameCount()` — Returns the current frame count for the `frameCount` property.
 - `get_scissorEnabled()` — Returns whether scissor testing is enabled.
-- `get_scissorStackDepth()` — Returns the number of saved scissor rectangles.
 - `get_scissorRect()` — Returns a copy of the active clip, or `null`.
 - `get_released()` — Returns whether the renderer has been released.
 - `get_diagnostics()` — Returns the renderer diagnostics object.
