@@ -58,7 +58,7 @@ framebuffer validation.
 
 ## P0 - Correctness and resource safety
 
-- [ ] **Keep GL state and the cache consistent.** `uploadData`,
+- [x] **Keep GL state and the cache consistent.** `uploadData`,
   `orphanAndUploadData` and program creation bind VAOs and finish with VAO 0,
   but `useProgram` may skip rebinding the previously cached program and VAO.
   Invalidate or restore all affected cached state; include VBO, EBO, stride and
@@ -67,7 +67,7 @@ framebuffer validation.
   stride and alternating programs and buffers.
   ([Renderer](../src/Renderer.hx#L264),
   [uploads](../src/Renderer.hx#L832))
-- [ ] **Make empty clips actually clip everything.** `setScissor` disables
+- [x] **Make empty clips actually clip everything.** `setScissor` disables
   clipping for empty or out-of-bounds rectangles, so a disjoint nested
   `pushScissor` can expose the whole target. Represent an enabled empty clip
   separately from no clip; restore it correctly on pop. Recompute or explicitly
@@ -75,7 +75,7 @@ framebuffer validation.
   offscreen and nested clips, pop, resize and framebuffer switches.
   Deterministic GL pixel-readback coverage is also required.
   ([Renderer](../src/Renderer.hx#L1065))
-- [ ] **Fail shader creation explicitly.** Compilation/link failure currently
+- [x] **Fail shader creation explicitly.** Compilation/link failure currently
   returns an unregistered `ProgramInfo` with program 0, while callers can try
   to use it. Return a clear error with program name, stage and driver log; clean
   up partial resources and ensure registry and diagnostics stay consistent.
@@ -92,7 +92,7 @@ framebuffer validation.
   ([ProgramInfo](../src/ProgramInfo.hx#L35),
   [Renderer](../src/Renderer.hx#L778),
   [SlotArray](../src/ds/SlotArray.hx))
-- [ ] **Validate texture uploads and pixel layout.** Check dimensions, bpp,
+- [x] **Validate texture uploads and pixel layout.** Check dimensions, bpp,
   allocation, byte length and any byte-view offset before creating a GL
   texture; clean up on failure. Set and restore appropriate unpack alignment
   for rows not divisible by four. Define channel/swizzle, color-space,
@@ -101,7 +101,7 @@ framebuffer validation.
   and resource cleanup.
   ([Renderer](../src/Renderer.hx#L893),
   [TextureData](../src/data/TextureData.hx))
-- [ ] **Make framebuffer resize and attachment lifetime predictable.**
+- [x] **Make framebuffer resize and attachment lifetime predictable.**
   Resize currently destroys old attachments before replacement succeeds; on
   failure it removes the framebuffer. Define transactional failure behavior,
   borrowed attachment invalidation and whether independently disposing an
@@ -110,7 +110,7 @@ framebuffer validation.
   completeness errors and disposal.
   ([Renderer](../src/Renderer.hx#L1166),
   [ScreenPass](../src/display/ScreenPass.hx#L67))
-- [ ] **Validate uniform and vertex layouts instead of guessing.** Unsupported
+- [x] **Validate uniform and vertex layouts instead of guessing.** Unsupported
   GL types currently default to `Float`; reflected array sizes are ignored,
   vector setters silently ignore short arrays and matrix setters index without
   length checks. Reject unsupported layouts/types with useful errors or
@@ -123,7 +123,7 @@ framebuffer validation.
   [uniform reflection](../src/Renderer.hx#L542),
   [AttributeFormat](../src/types/AttributeFormat.hx),
   [UniformFormat](../src/types/UniformFormat.hx))
-- [ ] **Define correct clear and initial state.** `clearScreen` hardcodes the
+- [x] **Define correct clear and initial state.** `clearScreen` hardcoded the
   color and clears depth under current GL masks/scissor; cached state also
   assumes initial GL values. Establish state explicitly and make clear color,
   buffers and clipping/mask behavior deliberate. Test clearing after depth
@@ -199,7 +199,7 @@ framebuffer validation.
   flushes for target, shader, texture capacity, clip, blend and transform
   changes; preserve transparency ordering. Measure draw calls, uploads and
   frame time on representative GUI/sprite/tile workloads before and after.
-- [ ] **Make diagnostics trustworthy and useful.** Disabling diagnostics calls
+- [x] **Make diagnostics trustworthy and useful.** Disabling diagnostics calls
   `beginFrame` after setting `enabled` false, so it does not clear frame
   counters. Triangle counts currently use `count / 3` for every draw mode;
   clarify metrics and resource-count units, and test enable/disable, frame

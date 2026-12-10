@@ -208,6 +208,8 @@ extern class GL {
     static var TRIANGLES(default, null):Int;
     @:native("GL_TRIANGLE_STRIP")
     static var TRIANGLE_STRIP(default, null):Int;
+    @:native("GL_TRIANGLE_FAN")
+    static var TRIANGLE_FAN(default, null):Int;
 
     @:native("GL_TEXTURE0")
     static var TEXTURE0(default, null):Int;
@@ -322,6 +324,9 @@ extern class GL {
 
     @:native("GL_RGBA")
     static var RGBA(default, null):Int;
+
+    @:native("GL_UNPACK_ALIGNMENT")
+    static var UNPACK_ALIGNMENT(default, null):Int;
 
     @:native("GL_RGBA8")
     static var RGBA8(default, null):Int;
@@ -525,6 +530,8 @@ extern class GL {
     static function generateMipmap(target:Int):Void;
     @:native("glTexParameteri")
     static function texParameteri(target:Int, pname:Int, param:Int):Void;
+    @:native("glPixelStorei")
+    static function pixelStorei(pname:Int, param:Int):Void;
     @:native("glTexParameterf")
     static function texParameterf(target:Int, pname:Int, param:Float):Void;
     @:native("glTexParameteriv")

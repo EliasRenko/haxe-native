@@ -82,6 +82,10 @@ class Renderer {
     private var __viewportWidth:Int = 0;
     private var __viewportHeight:Int = 0;
     private var __programInfos:Array<ProgramInfo> = new Array<ProgramInfo>();
+    private var __clearRed:Float = 0.1;
+    private var __clearGreen:Float = 0.1;
+    private var __clearBlue:Float = 0.15;
+    private var __clearAlpha:Float = 1.0;
 
     private var buffers:SlotArray<Buffers> = new SlotArray<Buffers>(32);
     private var framebuffers:SlotArray<Framebuffer> = new SlotArray<Framebuffer>(8);
@@ -90,6 +94,8 @@ class Renderer {
     private var currentProgram:Int = -1;
     private var currentVbo:Int = 0;
     private var currentEbo:Int = 0;
+    private var currentVao:Int = 0;
+    private var currentStride:Int = 0;
     
     // ===== LIFECYCLE =====
 
@@ -114,8 +120,10 @@ class Renderer {
     public function render():Void {
         clearScissorStack();
         currentProgram = -1;
+        currentVao = 0;
         currentVbo = 0;
         currentEbo = 0;
+        currentStride = 0;
         __currentBlendSource = -1;
         __currentBlendDestination = -1;
         __frameCount++;
@@ -158,12 +166,17 @@ class Renderer {
     // ===== PROGRAMS AND DRAWING =====
 
     public function useProgram(programInfo:ProgramInfo):Void {
-        if (programInfo.program != currentProgram) {
+        if (programInfo == null || programInfo.program <= 0 || programInfo.vao <= 0) {
+            throw "Cannot use an invalid or released ProgramInfo";
+        }
+        if (programInfo.program != currentProgram || programInfo.vao != currentVao) {
             GL.useProgram(programInfo.program);
             GL.bindVertexArray(programInfo.vao);
             currentProgram = programInfo.program;
+            currentVao = programInfo.vao;
             currentVbo = 0;
             currentEbo = 0;
+            currentStride = 0;
             if (__diagnostics.enabled) __diagnostics.programChanges++;
         }
     }
@@ -195,34 +208,42 @@ class Renderer {
     }
 
     public function drawElements(mode:Int, count:Int):Void {
+        var primitives = getPrimitiveCount(mode, count);
         GL.drawElements(mode, count, GL.UNSIGNED_INT, 0);
         if (__diagnostics.enabled) {
             __diagnostics.drawCalls++;
             __diagnostics.drawElementsCalls++;
             __diagnostics.indicesSubmitted += count;
-            __diagnostics.trianglesSubmitted += Std.int(count / 3);
+            __diagnostics.trianglesSubmitted += primitives;
             __diagnostics.cumulativeDrawCalls++;
         }
     }
 
     public function drawArrays(mode:Int, first:Int, count:Int):Void {
+        var primitives = getPrimitiveCount(mode, count);
         GL.drawArrays(mode, first, count);
         if (__diagnostics.enabled) {
             __diagnostics.drawCalls++;
             __diagnostics.drawArraysCalls++;
             __diagnostics.verticesSubmitted += count;
-            __diagnostics.trianglesSubmitted += Std.int(count / 3);
+            __diagnostics.trianglesSubmitted += primitives;
             __diagnostics.cumulativeDrawCalls++;
         }
     }
 
+    private function getPrimitiveCount(mode:Int, count:Int):Int {
+        if (count <= 0) return 0;
+        if (mode == GL.POINTS) return count;
+        if (mode == GL.LINES) return Std.int(count / 2);
+        if (mode == GL.LINE_STRIP) return count > 1 ? count - 1 : 0;
+        if (mode == GL.LINE_LOOP) return count > 1 ? count : 0;
+        if (mode == GL.TRIANGLES) return Std.int(count / 3);
+        if (mode == GL.TRIANGLE_STRIP || mode == GL.TRIANGLE_FAN) return count >= 3 ? count - 2 : 0;
+        return 0;
+    }
+
     public function createProgramInfo(name:String, vertexSource:String, fragmentSource:String):ProgramInfo {
         var program = compileProgram(name, vertexSource, fragmentSource);
-
-        if (program == 0) {
-            trace("Failed to compile shader program: " + name);
-            return new ProgramInfo(name, program, 0, [], [], 0);
-        }
 
         var introspection = try {
             introspectProgram(program, fragmentSource, name);
@@ -265,12 +286,18 @@ class Renderer {
             }
         }
         GL.useProgram(0);
+        GL.bindVertexArray(0);
         currentProgram = -1;
+        currentVao = 0;
         currentVbo = 0;
         currentEbo = 0;
+        currentStride = 0;
     }
 
     private function compileProgram(name:String, vertexSource:String, fragmentSource:String):UInt {
+        if (vertexSource == null || fragmentSource == null) {
+            throw 'Shader sources cannot be null for "$name"';
+        }
         var vertexContent = ConstCharStar.fromString(vertexSource);
         var fragmentContent = ConstCharStar.fromString(fragmentSource);
 
@@ -278,19 +305,19 @@ class Renderer {
         GL.shaderSource(vertexShader, 1, RawPointer.addressOf(vertexContent), null);
         GL.compileShader(vertexShader);
         if (!checkShaderCompilation(vertexShader, "Vertex")) {
+            var errorLog = GL.getShaderInfoLogString(vertexShader);
             GL.deleteShader(vertexShader);
-            trace("Vertex shader compilation failed for " + name);
-            return 0;
+            throw 'Shader compilation failed for "$name" (Vertex): ${errorLog.length > 0 ? errorLog : "No compiler log"}';
         }
 
         var fragmentShader = GL.createShader(GL.FRAGMENT_SHADER);
         GL.shaderSource(fragmentShader, 1, RawPointer.addressOf(fragmentContent), null);
         GL.compileShader(fragmentShader);
         if (!checkShaderCompilation(fragmentShader, "Fragment")) {
+            var errorLog = GL.getShaderInfoLogString(fragmentShader);
             GL.deleteShader(vertexShader);
             GL.deleteShader(fragmentShader);
-            trace("Fragment shader compilation failed for " + name);
-            return 0;
+            throw 'Shader compilation failed for "$name" (Fragment): ${errorLog.length > 0 ? errorLog : "No compiler log"}';
         }
 
         var program = GL.createProgram();
@@ -302,8 +329,9 @@ class Renderer {
         GL.deleteShader(vertexShader);
         GL.deleteShader(fragmentShader);
         if (!linked) {
+            var errorLog = GL.getProgramInfoLogString(program);
             GL.deleteProgram(program);
-            return 0;
+            throw 'Shader linking failed for "$name": ${errorLog.length > 0 ? errorLog : "No linker log"}';
         }
 
         return program;
@@ -381,6 +409,7 @@ class Renderer {
             case UnsignedByte: 5121;
             case Short: 5122;
             case UnsignedShort: 5123;
+            case Unsupported: throw "Unsupported vertex attribute format";
         };
     }
 
@@ -429,6 +458,15 @@ class Renderer {
 
             var location = GL.getAttribLocation(program, name);
             var format = AttributeFormat.fromGLType(type);
+            if (format == AttributeFormat.Unsupported) {
+                throw "Unsupported vertex attribute type " + type + " for '" + name + "'";
+            }
+            if (format != AttributeFormat.Float
+                && format != AttributeFormat.Vec2
+                && format != AttributeFormat.Vec3
+                && format != AttributeFormat.Vec4) {
+                throw "Integer and normalized vertex attributes are not yet supported: '" + name + "'";
+            }
             attributes.push({
                 name: name,
                 format: format,
@@ -468,6 +506,12 @@ class Renderer {
 
             var location = GL.getUniformLocation(program, name);
             var format = UniformFormat.fromGLType(type);
+            if (format == UniformFormat.Unsupported) {
+                throw "Unsupported uniform type " + type + " for '" + name + "'";
+            }
+            if (size > 1) {
+                throw "Uniform arrays are not yet supported: '" + name + "'";
+            }
             var isSampler = format == UniformFormat.Sampler2D
                 || format == UniformFormat.SamplerCube;
                 
@@ -520,6 +564,7 @@ class Renderer {
             case Vec3: 3;
             case Vec4: 4;
             case Int | UnsignedInt | Byte | UnsignedByte | Short | UnsignedShort: 1;
+            case Unsupported: throw "Unsupported vertex attribute format";
         };
     }
 
@@ -531,6 +576,7 @@ class Renderer {
             case Vec4: 16;
             case Short | UnsignedShort: 2;
             case Byte | UnsignedByte: 1;
+            case Unsupported: throw "Unsupported vertex attribute format";
         };
     }
 
@@ -557,6 +603,8 @@ class Renderer {
             case SamplerCube:
                 if (textureUnit == null) throw "SamplerCube setter requires a texture unit";
                 samplerCubeSetter(textureUnit);
+            case Unsupported:
+                throw "Unsupported uniform format";
         };
     }
 
@@ -566,27 +614,32 @@ class Renderer {
 
     private function floatVec2Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
-            if (value.length >= 2)
-                untyped __cpp__("glUniform2f({0}, {1}, {2})", location, value[0], value[1]);
+            if (value == null || value.length != 2)
+                throw "Float Vec2 uniform requires exactly 2 values";
+            untyped __cpp__("glUniform2f({0}, {1}, {2})", location, value[0], value[1]);
         };
     }
 
     private function floatVec3Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
-            if (value.length >= 3)
-                untyped __cpp__("glUniform3f({0}, {1}, {2}, {3})", location, value[0], value[1], value[2]);
+            if (value == null || value.length != 3)
+                throw "Float Vec3 uniform requires exactly 3 values";
+            untyped __cpp__("glUniform3f({0}, {1}, {2}, {3})", location, value[0], value[1], value[2]);
         };
     }
 
     private function floatVec4Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
-            if (value.length >= 4)
-                untyped __cpp__("glUniform4f({0}, {1}, {2}, {3}, {4})", location, value[0], value[1], value[2], value[3]);
+            if (value == null || value.length != 4)
+                throw "Float Vec4 uniform requires exactly 4 values";
+            untyped __cpp__("glUniform4f({0}, {1}, {2}, {3}, {4})", location, value[0], value[1], value[2], value[3]);
         };
     }
 
     private function floatMat2Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
+            if (value == null || value.length != 4)
+                throw "Float Mat2 uniform requires exactly 4 values";
             untyped __cpp__("
                 float matData[4];
                 for(int i = 0; i < 4; i++) matData[i] = {1}[i];
@@ -597,6 +650,8 @@ class Renderer {
 
     private function floatMat3Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
+            if (value == null || value.length != 9)
+                throw "Float Mat3 uniform requires exactly 9 values";
             untyped __cpp__("
                 float matData[9];
                 for(int i = 0; i < 9; i++) matData[i] = {1}[i];
@@ -607,6 +662,8 @@ class Renderer {
 
     private function floatMat4Setter(location:Int):Array<Float>->Void {
         return function(value:Array<Float>):Void {
+            if (value == null || value.length != 16)
+                throw "Float Mat4 uniform requires exactly 16 values";
             untyped __cpp__("
                 float matData[16];
                 for(int i = 0; i < 16; i++) matData[i] = {1}[i];
@@ -621,22 +678,25 @@ class Renderer {
 
     private function intVec2Setter(location:Int):Array<Int>->Void {
         return function(value:Array<Int>):Void {
-            if (value.length >= 2)
-                untyped __cpp__("glUniform2i({0}, {1}, {2})", location, value[0], value[1]);
+            if (value == null || value.length != 2)
+                throw "Int Vec2 uniform requires exactly 2 values";
+            untyped __cpp__("glUniform2i({0}, {1}, {2})", location, value[0], value[1]);
         };
     }
 
     private function intVec3Setter(location:Int):Array<Int>->Void {
         return function(value:Array<Int>):Void {
-            if (value.length >= 3)
-                untyped __cpp__("glUniform3i({0}, {1}, {2}, {3})", location, value[0], value[1], value[2]);
+            if (value == null || value.length != 3)
+                throw "Int Vec3 uniform requires exactly 3 values";
+            untyped __cpp__("glUniform3i({0}, {1}, {2}, {3})", location, value[0], value[1], value[2]);
         };
     }
 
     private function intVec4Setter(location:Int):Array<Int>->Void {
         return function(value:Array<Int>):Void {
-            if (value.length >= 4)
-                untyped __cpp__("glUniform4i({0}, {1}, {2}, {3}, {4})", location, value[0], value[1], value[2], value[3]);
+            if (value == null || value.length != 4)
+                throw "Int Vec4 uniform requires exactly 4 values";
+            untyped __cpp__("glUniform4i({0}, {1}, {2}, {3}, {4})", location, value[0], value[1], value[2], value[3]);
         };
     }
 
@@ -646,22 +706,25 @@ class Renderer {
 
     private function boolVec2Setter(location:Int):Array<Bool>->Void {
         return function(value:Array<Bool>):Void {
-            if (value.length >= 2)
-                untyped __cpp__("glUniform2i({0}, {1}, {2})", location, value[0] ? 1 : 0, value[1] ? 1 : 0);
+            if (value == null || value.length != 2)
+                throw "Bool Vec2 uniform requires exactly 2 values";
+            untyped __cpp__("glUniform2i({0}, {1}, {2})", location, value[0] ? 1 : 0, value[1] ? 1 : 0);
         };
     }
 
     private function boolVec3Setter(location:Int):Array<Bool>->Void {
         return function(value:Array<Bool>):Void {
-            if (value.length >= 3)
-                untyped __cpp__("glUniform3i({0}, {1}, {2}, {3})", location, value[0] ? 1 : 0, value[1] ? 1 : 0, value[2] ? 1 : 0);
+            if (value == null || value.length != 3)
+                throw "Bool Vec3 uniform requires exactly 3 values";
+            untyped __cpp__("glUniform3i({0}, {1}, {2}, {3})", location, value[0] ? 1 : 0, value[1] ? 1 : 0, value[2] ? 1 : 0);
         };
     }
 
     private function boolVec4Setter(location:Int):Array<Bool>->Void {
         return function(value:Array<Bool>):Void {
-            if (value.length >= 4)
-                untyped __cpp__("glUniform4i({0}, {1}, {2}, {3}, {4})", location, value[0] ? 1 : 0, value[1] ? 1 : 0, value[2] ? 1 : 0, value[3] ? 1 : 0);
+            if (value == null || value.length != 4)
+                throw "Bool Vec4 uniform requires exactly 4 values";
+            untyped __cpp__("glUniform4i({0}, {1}, {2}, {3}, {4})", location, value[0] ? 1 : 0, value[1] ? 1 : 0, value[2] ? 1 : 0, value[3] ? 1 : 0);
         };
     }
 
@@ -681,14 +744,25 @@ class Renderer {
     }
 
     public function disposeProgramInfo(programInfo:ProgramInfo):Void {
+        if (programInfo == null || programInfo.released) return;
         if (programInfo.vao != 0) {
             var vaos = [programInfo.vao];
             GL.deleteVertexArrays(1, untyped __cpp__("(const unsigned int*)&{0}[0]", vaos));
+            if (currentVao == programInfo.vao) {
+                currentVao = 0;
+                currentVbo = 0;
+                currentEbo = 0;
+                currentStride = 0;
+            }
         }
         if (programInfo.program != 0) {
             GL.deleteProgram(programInfo.program);
+            if (currentProgram == programInfo.program) currentProgram = -1;
             if (__diagnostics.livePrograms > 0) __diagnostics.livePrograms--;
         }
+        var registryIndex = __programInfos.indexOf(programInfo);
+        if (registryIndex >= 0) __programInfos.splice(registryIndex, 1);
+        programInfo.markReleased();
     }
     
     // ===== BUFFERS =====
@@ -698,11 +772,15 @@ class Renderer {
 		if (buffersObjs == null) {
 			throw "Buffers not found for bufferId: " + bufferId;
 		}
+        if (stride <= 0) {
+            throw "Buffer stride must be positive";
+        }
 
 		// Also bind using modern ARB_vertex_attrib_binding
-		if (buffersObjs.vbo != currentVbo) {
+		if (buffersObjs.vbo != currentVbo || stride != currentStride) {
 			GL.bindVertexBuffer(0, buffersObjs.vbo, 0, stride);
 			currentVbo = buffersObjs.vbo;
+            currentStride = stride;
 		}
 
 		// Bind element buffer if available
@@ -736,6 +814,9 @@ class Renderer {
     // Upload vertex data to GPU
     public function uploadData(bufferId:Int, vertices:Vertices, indices:Indices):Void {
         var bufferInfo = getBuffers(bufferId);
+        if (bufferInfo == null) throw "Buffers not found for bufferId: " + bufferId;
+        if (vertices == null) throw "Cannot upload null vertex data";
+        if (indices == null) throw "Cannot upload null index data";
 
         GL.bindVertexArray(bufferInfo.programInfo.vao);
         GL.bindBuffer(GL.ARRAY_BUFFER, bufferInfo.vbo);
@@ -746,7 +827,12 @@ class Renderer {
         }
 
         GL.bindBuffer(GL.ARRAY_BUFFER, 0);
+        GL.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, 0);
         GL.bindVertexArray(0);
+        currentVao = 0;
+        currentVbo = 0;
+        currentEbo = 0;
+        currentStride = 0;
         if (__diagnostics.enabled) {
             __diagnostics.bufferUploads++;
             __diagnostics.uploadedVertexBytes += vertices.length * 4;
@@ -757,6 +843,10 @@ class Renderer {
 
     public function orphanAndUploadData(bufferId:Int, vertices:Vertices, indices:Indices, maxBufferSize:Int):Void {
         var bufferInfo = getBuffers(bufferId);
+        if (bufferInfo == null) throw "Buffers not found for bufferId: " + bufferId;
+        if (vertices == null) throw "Cannot upload null vertex data";
+        if (indices == null) throw "Cannot upload null index data";
+        if (maxBufferSize <= 0) throw "Orphan buffer size must be positive";
 
         GL.bindVertexArray(bufferInfo.programInfo.vao);
         GL.bindBuffer(GL.ARRAY_BUFFER, bufferInfo.vbo);
@@ -768,7 +858,12 @@ class Renderer {
         }
 
         GL.bindBuffer(GL.ARRAY_BUFFER, 0);
+        GL.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, 0);
         GL.bindVertexArray(0);
+        currentVao = 0;
+        currentVbo = 0;
+        currentEbo = 0;
+        currentStride = 0;
         if (__diagnostics.enabled) {
             __diagnostics.bufferUploads++;
             __diagnostics.orphanUploads++;
@@ -783,6 +878,13 @@ class Renderer {
         var buffersObj = buffers.get(bufferId);
         if (buffersObj == null) return;
 
+        if (currentVbo == buffersObj.vbo) {
+            currentVbo = 0;
+            currentStride = 0;
+        }
+        if (currentEbo == buffersObj.ebo) {
+            currentEbo = 0;
+        }
         GL.deleteBuffers(1, RawPointer.addressOf(buffersObj.vbo));
         GL.deleteBuffers(1, RawPointer.addressOf(buffersObj.ebo));
 
@@ -800,9 +902,25 @@ class Renderer {
             Logger.logError(LogCategory.RENDERER, "Cannot upload null texture data");
             return null;
         }
+        if (!textureData.allocated || textureData.bytes == null) {
+            throw "Cannot upload disposed or unallocated texture data";
+        }
+        if (textureData.width <= 0 || textureData.height <= 0) {
+            throw "Texture dimensions must be positive";
+        }
+        if (textureData.bytesPerPixel < 1 || textureData.bytesPerPixel > 4) {
+            throw "Unsupported texture format: " + textureData.bytesPerPixel + " bytes per pixel";
+        }
+        var expectedBytes = textureData.width * textureData.height * textureData.bytesPerPixel;
+        if (textureData.bytes.length != expectedBytes) {
+            throw "Texture byte length mismatch: expected " + expectedBytes
+                + " for " + textureData.width + "x" + textureData.height
+                + " at " + textureData.bytesPerPixel + " bytes per pixel";
+        }
 
         var textureId:UInt32 = 0;
         GL.genTextures(1, RawPointer.addressOf(textureId));
+        if (textureId == 0) throw "Failed to allocate OpenGL texture";
         
         GL.bindTexture(GL.TEXTURE_2D, textureId);
         
@@ -830,10 +948,17 @@ class Renderer {
                 format = GL.RGBA;
                 internalFormat = GL.RGBA;
             default:
-                throw "Unsupported texture format: " + textureData.bytesPerPixel + " bytes per pixel";
+                var message = "Unsupported texture format: " + textureData.bytesPerPixel + " bytes per pixel";
+                GL.bindTexture(GL.TEXTURE_2D, 0);
+                var textureIds = [textureId];
+                GL.deleteTextures(1, untyped __cpp__("(unsigned int*)&{0}[0]", textureIds));
+                throw message;
         }
-                    
+
+        var rowBytes = textureData.width * textureData.bytesPerPixel;
+        GL.pixelStorei(GL.UNPACK_ALIGNMENT, rowBytes % 4 == 0 ? 4 : 1);
         GL.texImage2D(GL.TEXTURE_2D, 0, internalFormat, textureData.width, textureData.height, 0, format, GL.UNSIGNED_BYTE, textureData.bytes.getData().bytes);
+        GL.pixelStorei(GL.UNPACK_ALIGNMENT, 4);
         GL.bindTexture(GL.TEXTURE_2D, 0);
 
         var texture:Texture = {
@@ -851,8 +976,12 @@ class Renderer {
     }
 
     public function createRenderTargetTexture(width:Int, height:Int, internalFormat:Int, format:Int, type:Int):Texture {
+        if (width <= 0 || height <= 0) {
+            throw "Render-target texture dimensions must be positive";
+        }
         var textureId:UInt32 = 0;
         GL.genTextures(1, RawPointer.addressOf(textureId));
+        if (textureId == 0) throw "Failed to allocate render-target texture";
         GL.bindTexture(GL.TEXTURE_2D, textureId);
 
         GL.texParameteri(GL.TEXTURE_2D, GL.TEXTURE_WRAP_S, GL.CLAMP_TO_EDGE);
@@ -868,7 +997,7 @@ class Renderer {
             id: textureId,
             width: width,
             height: height,
-            bpp: (format == GL.RGBA ? 4 : 1),
+            bpp: format == GL.RGBA ? 4 : format == GL.RGB ? 3 : format == GL.RG ? 2 : 1,
             target: GL.TEXTURE_2D,
             src: ""
         };
@@ -903,8 +1032,21 @@ class Renderer {
      * Clear the screen and prepare for rendering
      */
     public function clearScreen():Void {
-        GL.glClearColor(0.1, 0.1, 0.15, 1.0);
+        GL.glClearColor(__clearRed, __clearGreen, __clearBlue, __clearAlpha);
+        GL.glDepthMask(true);
         GL.glClear(GL.COLOR_BUFFER_BIT | GL.DEPTH_BUFFER_BIT);
+        GL.glDepthMask(__currentDepthWrite);
+    }
+
+    public function setClearColor(red:Float, green:Float, blue:Float, alpha:Float = 1.0):Void {
+        if (red < 0 || red > 1 || green < 0 || green > 1
+            || blue < 0 || blue > 1 || alpha < 0 || alpha > 1) {
+            throw "Clear color components must be between 0 and 1";
+        }
+        __clearRed = red;
+        __clearGreen = green;
+        __clearBlue = blue;
+        __clearAlpha = alpha;
     }
 
     /**
@@ -969,13 +1111,27 @@ class Renderer {
      */
     public function setScissor(x:Int, y:Int, width:Int, height:Int):Void {
         if (width <= 0 || height <= 0) {
-            disableScissor();
+            __scissorRect = new ScissorRect();
+            __scissorEnabled = true;
+            GL.glEnable(GL.SCISSOR_TEST);
+            GL.scissor(0, 0, 0, 0);
+            if (__diagnostics.enabled) {
+                __diagnostics.scissorChanges++;
+                __diagnostics.renderStateChanges++;
+            }
             return;
         }
 
         var clamped = clampScissor(new ScissorRect(x, y, width, height));
         if (clamped.width <= 0 || clamped.height <= 0) {
-            disableScissor();
+            __scissorRect = new ScissorRect();
+            __scissorEnabled = true;
+            GL.glEnable(GL.SCISSOR_TEST);
+            GL.scissor(0, 0, 0, 0);
+            if (__diagnostics.enabled) {
+                __diagnostics.scissorChanges++;
+                __diagnostics.renderStateChanges++;
+            }
             return;
         }
 
@@ -1100,6 +1256,9 @@ class Renderer {
 
         var framebuffer = new Framebuffer(width, height, textureConfigs.copy(), useDepthRenderbuffer);
         framebuffer.fbo = GL.createFramebuffer();
+        if (framebuffer.fbo == 0) {
+            throw "Failed to create OpenGL framebuffer";
+        }
         try {
             initializeFramebufferAttachments(framebuffer);
         } catch (error:Dynamic) {
@@ -1121,24 +1280,45 @@ class Renderer {
     }
 
     public function resizeFramebuffer(frameBufferId:Int, width:Int, height:Int):Void {
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0) {
+            throw "Framebuffer dimensions must be positive";
+        }
         var framebuffer = getFramebufferOrThrow(frameBufferId);
         if (__activeFramebufferId == frameBufferId) {
             throw "Cannot resize framebuffer " + frameBufferId + " while it is bound";
         }
         if (framebuffer.width == width && framebuffer.height == height) return;
 
-        disposeFramebufferAttachments(framebuffer);
-        framebuffer.width = width;
-        framebuffer.height = height;
+        var replacement = new Framebuffer(
+            width,
+            height,
+            framebuffer.textureConfigs.copy(),
+            framebuffer.hasDepthRenderbuffer
+        );
+        replacement.fbo = GL.createFramebuffer();
+        if (replacement.fbo == 0) {
+            throw "Failed to create framebuffer while resizing " + frameBufferId;
+        }
+
         try {
-            initializeFramebufferAttachments(framebuffer);
+            initializeFramebufferAttachments(replacement);
         } catch (error:Dynamic) {
             restoreFramebufferBinding();
-            disposeFramebufferResources(framebuffer, true);
-            framebuffers.remove(frameBufferId);
+            disposeFramebufferResources(replacement, true);
             throw error;
         }
+
+        disposeFramebufferAttachments(framebuffer);
+        if (framebuffer.fbo != 0) {
+            var oldFbos = [framebuffer.fbo];
+            GL.deleteFramebuffers(1, untyped __cpp__("(unsigned int*)&{0}[0]", oldFbos));
+        }
+
+        framebuffer.fbo = replacement.fbo;
+        framebuffer.width = width;
+        framebuffer.height = height;
+        framebuffer.textures = replacement.textures;
+        framebuffer.depthRenderbuffer = replacement.depthRenderbuffer;
     }
 
     private function getFramebufferOrThrow(frameBufferId:Int):Framebuffer {
@@ -1359,8 +1539,11 @@ class RendererDiagnostics {
     public function new() {}
 
     public function beginFrame():Void {
-        if (!enabled) return;
         frameCount++;
+        resetFrameCounters();
+    }
+
+    private function resetFrameCounters():Void {
         drawCalls = 0;
         drawElementsCalls = 0;
         drawArraysCalls = 0;
@@ -1401,9 +1584,7 @@ class RendererDiagnostics {
 
     private function set_enabled(value:Bool):Bool {
         enabled = value;
-        if (!enabled) {
-            beginFrame();
-        }
+        resetFrameCounters();
         return enabled;
     }
 }

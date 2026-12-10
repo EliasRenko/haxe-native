@@ -18,6 +18,7 @@ enum abstract UniformFormat(Int) {
 	var BoolVec4 = 14;
 	var Sampler2D = 15;
 	var SamplerCube = 16;
+	var Unsupported = 17;
 
 	public static function fromGLType(glType:Int):UniformFormat {
 		return switch (glType) {
@@ -38,7 +39,7 @@ enum abstract UniformFormat(Int) {
 			case 35673: UniformFormat.BoolVec4;
 			case 35678: UniformFormat.Sampler2D;
 			case 35680: UniformFormat.SamplerCube;
-			default: UniformFormat.Float;
+			default: UniformFormat.Unsupported;
 		};
 	}
 }

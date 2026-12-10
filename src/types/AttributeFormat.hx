@@ -11,6 +11,7 @@ enum abstract AttributeFormat(Int) {
 	var UnsignedByte = 7;
 	var Short = 8;
 	var UnsignedShort = 9;
+	var Unsupported = 10;
 
 	public static function fromGLType(glType:Int):AttributeFormat {
 		return switch (glType) {
@@ -24,7 +25,7 @@ enum abstract AttributeFormat(Int) {
 			case 5121: AttributeFormat.UnsignedByte;
 			case 5122: AttributeFormat.Short;
 			case 5123: AttributeFormat.UnsignedShort;
-			default: AttributeFormat.Float;
+			default: AttributeFormat.Unsupported;
 		};
 	}
 }

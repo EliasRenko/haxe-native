@@ -13,6 +13,7 @@ class ProgramInfo {
 	public var uniformInfos(get, null):Array<UniformInfo>;
 	public var name(get, null):String;
 	public var vertexStride(get, null):UInt;
+	public var released(get, null):Bool;
 
 	// Privates
 	private var __vao:Int;
@@ -21,6 +22,7 @@ class ProgramInfo {
 	private var __attributeInfos:Array<data.AttributeInfo>;
 	private var __uniformInfos:Array<data.UniformInfo>;
 	private var __vertexStride:UInt;
+	private var __released:Bool = false;
 
 	public function new(name:String, program:Program, vao:Int, attributeInfos:Array<data.AttributeInfo>, uniformInfos:Array<data.UniformInfo>, vertexStride:UInt) {
 		__name = name;
@@ -32,7 +34,13 @@ class ProgramInfo {
 	}
 
 	public function release(renderer:Renderer):Void {
+		if (__released) return;
 		renderer.disposeProgramInfo(this);
+	}
+
+	public function markReleased():Void {
+		if (__released) return;
+		__released = true;
 		__attributeInfos = null;
 		__uniformInfos = null;
 		__program = -1;
@@ -59,6 +67,10 @@ class ProgramInfo {
 
 	private function get_uniformInfos():Array<UniformInfo> {
 		return __uniformInfos;
+	}
+
+	private function get_released():Bool {
+		return __released;
 	}
 
 	private function get_vertexStride():UInt {

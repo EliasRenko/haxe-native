@@ -25,6 +25,7 @@ Helper-class methods and proposed APIs are not included.
 - `createRenderTargetTexture(width, height, internalFormat, format, type)` — Creates an empty 2D texture for use as a render target.
 - `disposeTexture(texture)` — Deletes a renderer-owned texture and removes it from tracking.
 - `clearScreen()` — Clears the color and depth buffers.
+- `setClearColor(red, green, blue, alpha)` — Sets the RGBA clear color; components must be in the 0–1 range.
 - `setBlendFunction(source, destination)` — Sets the blend factors when they differ from the current factors.
 - `setDepthTest(enabled)` — Enables or disables depth testing.
 - `setDepthWrite(enabled)` — Enables or disables writes to the depth buffer.
