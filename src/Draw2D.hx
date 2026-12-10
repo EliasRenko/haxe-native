@@ -25,6 +25,12 @@ class Draw2D {
     private var __spriteBufferId:Int = -1;
     private var __opacity:Float = 1.0;
     private var __opacityStack:Array<Float> = [];
+    private var __lineVertices:Vertices = new Vertices([]);
+    private var __lineVertexCount:Int = 0;
+    private var __lineBlend:{source:Int, destination:Int} = {
+        source: GL.SRC_ALPHA,
+        destination: GL.ONE_MINUS_SRC_ALPHA
+    };
 
     public function new(renderer:Renderer) {
         __renderer = renderer;
@@ -41,6 +47,8 @@ class Draw2D {
         }
         __opacityStack = [];
         __opacity = 1.0;
+        __lineVertices.dispose();
+        __lineVertexCount = 0;
     }
 
     private function ensureColorResources():Void {
@@ -139,21 +147,10 @@ class Draw2D {
     public function rect(x:Float, y:Float, width:Float, height:Float, ?options:Draw2DOptions):Void {
         if (__renderer.released) throw "Cannot draw on a released Renderer";
         if (width < 0 || height < 0) throw "Rectangle dimensions cannot be negative";
-        ensureColorResources();
-        var color = getColor(options);
-        var vertices = new Vertices([
-            x, y, 0.0, color[0], color[1], color[2], color[3],
-            x + width, y, 0.0, color[0], color[1], color[2], color[3],
-            x + width, y + height, 0.0, color[0], color[1], color[2], color[3],
-            x, y + height, 0.0, color[0], color[1], color[2], color[3]
-        ]);
-        var indices = new Indices([0, 1, 2, 0, 2, 3]);
-        __renderer.uploadData(__colorBufferId, vertices, indices);
-        __colorShader.setUniform("uMatrix", __renderer.matrix.data);
-        var programInfo = __renderer.getProgramInfo(__colorShader.programInfoIndex);
-        var blend = getBlend(options);
-        __renderer.submit(programInfo, __colorShader, __colorBufferId,
-            GL.TRIANGLES, indices.length, blend.source, blend.destination);
+        line(x, y, x + width, y, options);
+        line(x + width, y, x + width, y + height, options);
+        line(x + width, y + height, x, y + height, options);
+        line(x, y + height, x, y, options);
     }
 
     public function rectangle(x:Float, y:Float, width:Float, height:Float, ?options:Draw2DOptions):Void {
@@ -162,24 +159,57 @@ class Draw2D {
 
     public function line(x1:Float, y1:Float, x2:Float, y2:Float, ?options:Draw2DOptions):Void {
         if (__renderer.released) throw "Cannot draw on a released Renderer";
-        ensureColorResources();
         var color = getColor(options);
-        var vertices = new Vertices([
-            x1, y1, 0.0, color[0], color[1], color[2], color[3],
-            x2, y2, 0.0, color[0], color[1], color[2], color[3]
-        ]);
-        __renderer.uploadData(__colorBufferId, vertices, new Indices([]));
+        var blend = getBlend(options);
+        if (__lineVertexCount > 0
+            && (blend.source != __lineBlend.source
+                || blend.destination != __lineBlend.destination)) {
+            flush();
+        }
+        __lineBlend = blend;
+        __lineVertices.push(x1);
+        __lineVertices.push(y1);
+        __lineVertices.push(0.0);
+        __lineVertices.push(color[0]);
+        __lineVertices.push(color[1]);
+        __lineVertices.push(color[2]);
+        __lineVertices.push(color[3]);
+        __lineVertices.push(x2);
+        __lineVertices.push(y2);
+        __lineVertices.push(0.0);
+        __lineVertices.push(color[0]);
+        __lineVertices.push(color[1]);
+        __lineVertices.push(color[2]);
+        __lineVertices.push(color[3]);
+        __lineVertexCount += 2;
+    }
+
+    private function flushLines():Void {
+        if (__lineVertexCount == 0) return;
+        ensureColorResources();
+        __renderer.uploadData(__colorBufferId, __lineVertices, new Indices([]));
         __colorShader.setUniform("uMatrix", __renderer.matrix.data);
         var programInfo = __renderer.getProgramInfo(__colorShader.programInfoIndex);
-        var blend = getBlend(options);
-        __renderer.submit(programInfo, __colorShader, __colorBufferId,
-            GL.LINES, 2, blend.source, blend.destination, false, 0);
+        __renderer.submit(
+            programInfo,
+            __colorShader,
+            __colorBufferId,
+            GL.LINES,
+            __lineVertexCount,
+            __lineBlend.source,
+            __lineBlend.destination,
+            false,
+            0
+        );
+        __lineVertices.dispose();
+        __lineVertexCount = 0;
     }
 
     public function sprite(texture:Texture, x:Float, y:Float, width:Float, height:Float,
         regionX:Int = 0, regionY:Int = 0, regionWidth:Int = 0, regionHeight:Int = 0,
         ?options:Draw2DOptions):Void {
         if (__renderer.released) throw "Cannot draw on a released Renderer";
+        flushLines();
         if (texture == null || texture.disposed == true || texture.id <= 0) {
             throw "Cannot draw a disposed or null texture";
         }
@@ -230,5 +260,7 @@ class Draw2D {
             GL.TRIANGLES, indices.length, blend.source, blend.destination);
     }
 
-    public function flush():Void {}
+    public function flush():Void {
+        flushLines();
+    }
 }

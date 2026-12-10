@@ -76,6 +76,12 @@ Use `renderer.draw.rect(...)`, `renderer.draw.line(...)`, or
 `BlendMode.Additive`, or `BlendMode.Premultiplied`. Raw `source` and
 `destination` override the typed preset.
 
+`Draw2D.line()` batches compatible lines using a shared vertex buffer and
+flushes when blend factors change, when `rect()` or `sprite()` is requested,
+or when `flush()` is called.
+`Draw2D.rect()` and `Draw2D.rectangle()` are outlines made from four lines,
+so they use the same line batch.
+
 `renderer.draw` also provides `setOpacity()`, `pushOpacity()`,
 `popOpacity()`, `withOpacity()`, and `flush()`.
 

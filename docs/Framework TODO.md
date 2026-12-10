@@ -101,7 +101,9 @@ operations while keeping backend-specific primitives as advanced escape hatches.
 
 ### Batching API
 
-- [ ] Batch only compatible 2D draws.
+- [x] Batch only compatible 2D draws.
+  - `Draw2D.line()` now batches compatible GL_LINES submissions.
+  - `Draw2D.rect()` and `Draw2D.rectangle()` now use four batched lines.
 - [ ] Define flush boundaries for target, shader, texture, clip, blend, depth,
       transform, and matrix changes.
 - [ ] Preserve draw and transparency order.
