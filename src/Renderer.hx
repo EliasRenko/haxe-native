@@ -954,13 +954,26 @@ class Renderer {
         if (indices == null) throw "Cannot upload null index data";
         if (maxBufferSize <= 0) throw "Orphan buffer size must be positive";
 
+        var vertexBytes = vertices.length * 4;
+        var indexBytes = indices.length * 4;
+        if (vertexBytes > maxBufferSize) {
+            throw "Streaming vertex data exceeds reserved buffer capacity";
+        }
+
         GL.bindVertexArray(bufferInfo.programInfo.vao);
         GL.bindBuffer(GL.ARRAY_BUFFER, bufferInfo.vbo);
-        untyped __cpp__("glBufferData({0}, {1}, NULL, {2})", GL.ARRAY_BUFFER, maxBufferSize, GL.STREAM_DRAW);
         GL.bufferFloatArray(GL.ARRAY_BUFFER, vertices, GL.STREAM_DRAW, vertices.length);
         if (bufferInfo.ebo != 0 && indices.length > 0) {
             GL.bindBuffer(GL.ELEMENT_ARRAY_BUFFER, bufferInfo.ebo);
             GL.bufferUIntArray(GL.ELEMENT_ARRAY_BUFFER, indices, GL.STREAM_DRAW, indices.length);
+        }
+
+        var glError = GL.getError();
+        if (glError != 0) {
+            throw "Streaming buffer upload failed with GL error " + glError
+                + ": vertexBytes=" + vertexBytes
+                + ", indexBytes=" + indexBytes
+                + ", bufferId=" + bufferId;
         }
 
         GL.bindBuffer(GL.ARRAY_BUFFER, 0);
@@ -1163,7 +1176,8 @@ class Renderer {
         if (x < 0 || y < 0) throw "Pixel readback origin must be nonnegative";
 
         var pixels = new UInt8Array(width * height * 4);
-        GL.readPixels(x, y, width, height, GL.RGBA, GL.UNSIGNED_BYTE, pixels.getData().bytes);
+        var glY = __viewportHeight - y - height;
+        GL.readPixels(x, glY, width, height, GL.RGBA, GL.UNSIGNED_BYTE, pixels.getData().bytes);
         return pixels;
     }
 
@@ -1871,6 +1885,12 @@ class RendererDiagnostics {
             + " buffers=" + liveBuffers
             + " textures=" + liveTextures
             + " framebuffers=" + liveFramebuffers;
+    }
+
+    public function export(path:String = "renderer-output.txt"):Void {
+        #if sys
+        sys.io.File.saveContent(path, toString() + "\n");
+        #end
     }
 
     private function set_enabled(value:Bool):Bool {

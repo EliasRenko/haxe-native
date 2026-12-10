@@ -189,12 +189,27 @@ framebuffer validation.
 
 ## P2 - Performance and extensibility
 
-- [ ] **Fix streaming uploads and measure them.** `orphanAndUploadData`
-  allocates `maxBufferSize` with null data, then `bufferFloatArray` calls
-  `glBufferData` again with the actual size. Implement a coherent
-  capacity/subdata or alternative streaming strategy, validate byte sizes and
-  handle indices consistently. Benchmark against regular uploads before
-  changing defaults.
+### Upload decision
+
+- **Default:** dynamic uploads via `uploadData`.
+- **Explicit streaming:** `orphanAndUploadData` via `TileUpdateMode.Stream`
+  or a caller that knowingly rebuilds the full buffer every frame.
+- **UI policy:** UI batches may use streaming because they rebuild geometry
+  every frame, but dynamic fallback behavior remains correct and should be
+  retained until a larger benchmark proves a consistent improvement.
+- **Adoption rule:** do not switch a workload to streaming solely because it
+  changes frequently. Adopt it only after the benchmark shows lower measured
+  uploads/frame cost or better sustained frame time on representative data.
+
+- [x] **Fix streaming uploads and measure them.** `orphanAndUploadData`
+  uploads the actual vertex and index arrays with `STREAM_DRAW`, validates the
+  vertex capacity, and reports OpenGL upload failures with byte and buffer
+  diagnostics. A benchmark test is available as `P2-01` and exports renderer
+  snapshots to `renderer-output.txt` and `renderer-snapshot.txt`.
+  Current evidence does not show a clear enough winner to replace dynamic
+  uploads as the default. Keep streaming explicit for frequently rebuilt
+  geometry, and keep dynamic uploads for UI/stable or less frequently changed
+  batches until a larger workload shows a stable advantage.
   ([Renderer](../src/Renderer.hx#L853), [GL](../src/GL.hx#L135))
 - [ ] **Batch compatible 2D draws without changing visual order.** Specify
   flushes for target, shader, texture capacity, clip, blend and transform
