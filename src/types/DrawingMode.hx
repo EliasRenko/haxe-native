@@ -7,4 +7,5 @@ enum abstract DrawingMode(Int) from Int to Int {
     var LINE_STRIP:Int = 0x0003;
     var TRIANGLES:Int = 0x0004;
     var TRIANGLE_STRIP:Int = 0x0005;
+    var TRIANGLE_FAN:Int = 0x0006;
 }

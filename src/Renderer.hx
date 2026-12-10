@@ -5,6 +5,7 @@ import cpp.Float32;
 import cpp.RawConstPointer;
 import cpp.RawPointer;
 import cpp.UInt32;
+import haxe.io.UInt8Array;
 import data.Indices;
 import data.Shader;
 import data.TextureData;
@@ -13,6 +14,9 @@ import data.AttributeInfo;
 import data.UniformInfo;
 import types.AttributeFormat;
 import types.UniformFormat;
+import types.BlendMode;
+import types.DrawingMode;
+import types.BlendFactors;
 import ds.SlotArray;
 import ds.GenerationalSlotArray;
 import GL;
@@ -68,6 +72,7 @@ class Renderer {
     public var scissorStackDepth(get, null):Int;
     public var scissorRect(get, null):Null<ScissorRect>;
     public var released(get, null):Bool;
+    public var draw(get, null):Draw2D;
     public var matrix:Matrix = new Matrix();
 
     // Privates
@@ -83,6 +88,9 @@ class Renderer {
     private var __viewportX:Int = 0;
     private var __viewportY:Int = 0;
     private var __matrixStack:Array<Matrix> = [];
+    private var __blendStack:Array<{enabled:Bool, source:Int, destination:Int}> = [];
+    private var __depthTestStack:Array<Bool> = [];
+    private var __depthWriteStack:Array<Bool> = [];
     private var __frameCount:Int = 0;
     
     private var __diagnostics:RendererDiagnostics = new RendererDiagnostics();
@@ -107,6 +115,7 @@ class Renderer {
     private var currentEbo:Int = 0;
     private var currentVao:Int = 0;
     private var currentStride:Int = 0;
+    private var __draw2D:Draw2D;
     
     // ===== LIFECYCLE =====
 
@@ -135,6 +144,10 @@ class Renderer {
     public function beginFrame():Void {
         if (__released) throw "Cannot begin a frame on a released Renderer";
         clearScissorStack();
+        __blendStack = [];
+        __depthTestStack = [];
+        __depthWriteStack = [];
+        __matrixStack = [];
         currentProgram = -1;
         currentVao = 0;
         currentVbo = 0;
@@ -144,6 +157,14 @@ class Renderer {
         __currentBlendDestination = -1;
         __frameCount++;
         __diagnostics.beginFrame();
+    }
+
+    public function endFrame():Void {
+        clearScissorStack();
+        __matrixStack = [];
+        __blendStack = [];
+        __depthTestStack = [];
+        __depthWriteStack = [];
     }
 
     public function pushMatrix():Void {
@@ -170,6 +191,10 @@ class Renderer {
         __framebufferStack = [];
         __viewportStack = [];
         __matrixStack = [];
+        if (__draw2D != null) {
+            __draw2D.release();
+            __draw2D = null;
+        }
 
         for (framebuffer in framebuffers) {
             disposeFramebufferResources(framebuffer, true);
@@ -270,10 +295,10 @@ class Renderer {
         programInfo:ProgramInfo,
         shader:Shader,
         bufferId:Int,
-        mode:Int,
+        mode:DrawingMode,
         count:Int,
-        source:Int,
-        destination:Int,
+        source:BlendFactors,
+        destination:BlendFactors,
         indexed:Bool = true,
         first:Int = 0
     ):Void {
@@ -1133,6 +1158,15 @@ class Renderer {
         GL.glDepthMask(__currentDepthWrite);
     }
 
+    public function readPixels(x:Int, y:Int, width:Int, height:Int):UInt8Array {
+        if (width <= 0 || height <= 0) throw "Pixel readback dimensions must be positive";
+        if (x < 0 || y < 0) throw "Pixel readback origin must be nonnegative";
+
+        var pixels = new UInt8Array(width * height * 4);
+        GL.readPixels(x, y, width, height, GL.RGBA, GL.UNSIGNED_BYTE, pixels.getData().bytes);
+        return pixels;
+    }
+
     public function setClearColor(red:Float, green:Float, blue:Float, alpha:Float = 1.0):Void {
         if (red < 0 || red > 1 || green < 0 || green > 1
             || blue < 0 || blue > 1 || alpha < 0 || alpha > 1) {
@@ -1184,6 +1218,32 @@ class Renderer {
             if (__diagnostics.enabled) __diagnostics.renderStateChanges++;
         }
     }
+
+    public function pushDepthState(testEnabled:Bool, writeEnabled:Bool):Void {
+        __depthTestStack.push(__currentDepthTest);
+        __depthWriteStack.push(__currentDepthWrite);
+        setDepthTest(testEnabled);
+        setDepthWrite(writeEnabled);
+    }
+
+    public function popDepthState():Bool {
+        if (__depthTestStack.length == 0 || __depthWriteStack.length == 0) return false;
+        setDepthTest(__depthTestStack.pop());
+        setDepthWrite(__depthWriteStack.pop());
+        return true;
+    }
+
+    public function withDepthState(testEnabled:Bool, writeEnabled:Bool, draw:Void->Void):Void {
+        if (draw == null) throw "Depth draw action cannot be null";
+        pushDepthState(testEnabled, writeEnabled);
+        try {
+            draw();
+        } catch (error:Dynamic) {
+            popDepthState();
+            throw error;
+        }
+        popDepthState();
+    }
     
     public function setBlendMode(enabled:Bool):Void {
         if (__currentBlendMode != enabled) {
@@ -1196,6 +1256,53 @@ class Renderer {
             __currentBlendMode = enabled;
             if (__diagnostics.enabled) __diagnostics.renderStateChanges++;
         }
+    }
+
+    public function setBlendModeByType(mode:BlendMode):Void {
+        switch (mode) {
+            case None:
+                setBlendMode(false);
+            case Alpha:
+                setBlendMode(true);
+                setBlendFunction(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA);
+            case Additive:
+                setBlendMode(true);
+                setBlendFunction(GL.SRC_ALPHA, GL.ONE);
+            case Premultiplied:
+                setBlendMode(true);
+                setBlendFunction(GL.ONE, GL.ONE_MINUS_SRC_ALPHA);
+            default:
+                throw "Unsupported blend mode";
+        }
+    }
+
+    public function pushBlendState():Void {
+        __blendStack.push({
+            enabled: __currentBlendMode,
+            source: __currentBlendSource,
+            destination: __currentBlendDestination
+        });
+    }
+
+    public function popBlendState():Bool {
+        if (__blendStack.length == 0) return false;
+        var state = __blendStack.pop();
+        setBlendMode(state.enabled);
+        if (state.enabled) setBlendFunction(state.source, state.destination);
+        return true;
+    }
+
+    public function withBlendState(mode:BlendMode, draw:Void->Void):Void {
+        if (draw == null) throw "Blend draw action cannot be null";
+        pushBlendState();
+        try {
+            setBlendModeByType(mode);
+            draw();
+        } catch (error:Dynamic) {
+            popBlendState();
+            throw error;
+        }
+        popBlendState();
     }
 
     // ===== SCISSOR CLIPPING =====
@@ -1680,6 +1787,12 @@ class Renderer {
 
     private function get_released():Bool {
         return __released;
+    }
+
+    private function get_draw():Draw2D {
+        if (__released) throw "Cannot access the 2D drawing API on a released Renderer";
+        if (__draw2D == null) __draw2D = new Draw2D(this);
+        return __draw2D;
     }
 
     private function get_diagnostics():RendererDiagnostics {

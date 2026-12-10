@@ -8,6 +8,7 @@ Helper-class methods and proposed APIs are not included.
 - `new(app)` — Initializes the renderer, loads registered shaders, and sets initial render state.
 - `render()` — Begins a render frame by resetting cached bindings and scissor state, and updating frame diagnostics.
 - `beginFrame()` — Explicit frame-begin operation; `render()` remains an alias for compatibility.
+- `endFrame()` — Clears frame-scoped state stacks.
 - `pushMatrix()` — Saves a copy of the current renderer matrix.
 - `popMatrix()` — Restores the previous matrix; returns `false` when the stack is empty.
 - `release()` — Releases renderer-owned framebuffers, buffers, textures, and shader programs.
@@ -29,11 +30,17 @@ Helper-class methods and proposed APIs are not included.
 - `createRenderTargetTexture(width, height, internalFormat, format, type)` — Creates an empty 2D texture for use as a render target.
 - `disposeTexture(texture)` — Deletes a renderer-owned texture and removes it from tracking.
 - `clearScreen()` — Clears the color and depth buffers.
+- `readPixels(x, y, width, height)` — Reads RGBA8 pixels from the current render target into a byte array.
 - `setClearColor(red, green, blue, alpha)` — Sets the RGBA clear color; components must be in the 0–1 range.
 - `setBlendFunction(source, destination)` — Sets the blend factors when they differ from the current factors.
 - `setDepthTest(enabled)` — Enables or disables depth testing.
 - `setDepthWrite(enabled)` — Enables or disables writes to the depth buffer.
 - `setBlendMode(enabled)` — Enables or disables blending, using standard alpha factors when enabled.
+- `setBlendModeByType(mode)` — Applies an Alpha, Additive, Premultiplied, or disabled blend preset.
+- `pushBlendState()` / `popBlendState()` — Saves and restores blend enabled/factor state.
+- `withBlendState(mode, draw)` — Applies a blend preset inside a scoped action.
+- `pushDepthState(testEnabled, writeEnabled)` / `popDepthState()` — Saves and restores depth state.
+- `withDepthState(testEnabled, writeEnabled, draw)` — Runs a draw action with scoped depth state.
 - `setScissor(x, y, width, height)` — Sets a top-left-origin clip rectangle, clamped to the current render target.
 - `pushScissor(x, y, width, height)` — Saves the current clip and applies the intersection with the requested rectangle.
 - `popScissor()` — Restores the previous clip; returns `false` if the scissor stack is empty.
@@ -62,6 +69,23 @@ Helper-class methods and proposed APIs are not included.
 - `scissorRect` — A copy of the active top-left-origin clip, or `null` when clipping is disabled.
 - `released` — Whether renderer resources have been released.
 - `matrix` — The current renderer transform matrix.
+- `draw` — A dedicated [Draw2D](../src/Draw2D.hx) API for immediate rectangles, lines, and sprites.
+
+## 2D draw options
+
+Use `renderer.draw.rect(...)`, `renderer.draw.line(...)`, or
+`renderer.draw.sprite(...)`. `Draw2DOptions` supports optional `color`, `tint`, `opacity`, `source`, and
+`destination` fields:
+
+`renderer.draw` also provides `setOpacity()`, `pushOpacity()`,
+`popOpacity()`, `withOpacity()`, and `flush()`.
+
+- Rectangles use `color` and standard alpha blending by default.
+- Lines use `color` and standard alpha blending by default.
+- Sprites use `tint` and `opacity`; source and destination may override blending.
+- All 2D primitives use the current `Renderer.matrix`.
+- RGBA/tint components and opacity must be between `0` and `1`.
+- Sprite regions are expressed in texture pixel coordinates.
 
 ## Private functions
 

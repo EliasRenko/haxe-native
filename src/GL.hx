@@ -83,6 +83,21 @@ extern class GL {
     @:native("glClearColor")
     static function glClearColor(red:Float, green:Float, blue:Float, alpha:Float):Void;
 
+    static inline function readPixels(
+        x:GlInt,
+        y:GlInt,
+        width:GlSizeI,
+        height:GlSizeI,
+        format:GlEnum,
+        type:GlEnum,
+        pixels:Bytes
+    ):Void {
+        untyped __cpp__(
+            "glReadPixels({0}, {1}, {2}, {3}, {4}, {5}, (void*){6}->b->GetBase())",
+            x, y, width, height, format, type, pixels
+        );
+    }
+
     @:native("glEnable")
     static function glEnable(cap:Int):Void;
 

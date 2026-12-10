@@ -134,36 +134,36 @@ framebuffer validation.
 
 ## P1 - A usable high-level 2D API
 
-- [ ] **Define the public drawing model before splitting the class.** Specify
+- [x] **Define the public drawing model before splitting the class.** Specify
   frame and render-target boundaries, coordinate origin, logical vs pixel
   units/HiDPI, transforms, layering/order, default depth and alpha behavior.
   Decide which operations belong on `Renderer` versus existing
   `DisplayObject`, `Image`, `TileManager` and GUI batches; avoid a competing
   scene graph. Preserve existing behavior during migration.
-- [ ] **Offer concise immediate 2D drawing.** Design typed commands for
+- [x] **Offer concise immediate 2D drawing.** Design typed commands for
   rectangles, lines and textured quads/sprite regions, with position, size,
   color/tint, opacity, transform and blend options. A basic image or rectangle
   should not require callers to manage GL buffers, program indices or
   uniforms. Define ordering and batch-flush boundaries; demonstrate drawing a
   sprite and a clipped UI panel. Add paths, circles and text only after their
   tessellation/font ownership contracts are specified.
-- [ ] **Provide scoped drawing state.** Add a clear transform, opacity, blend
+- [x] **Provide scoped drawing state.** Add a clear transform, opacity, blend
   and clipping state model, with push/pop or equivalent scoped restoration and
   explicit behavior on exceptions and frame boundaries. Cover nested
   transforms/clips and render-target changes without leaking state between
   callers. Keep the existing `matrix` users working through an adapter or
   documented migration.
-- [ ] **Make render targets convenient without removing advanced attachments.**
+- [x] **Make render targets convenient without removing advanced attachments.**
   Provide a simple color target, optional depth, size and texture access; offer
   a scoped target/pass operation that restores viewport and state even on
   failure. Specify nesting, resize, feedback-loop restrictions and attachment
   ownership; retain an explicit advanced path for existing post-processing.
-- [ ] **Replace raw GL-facing public parameters with typed descriptions.**
+- [x] **Replace raw GL-facing public parameters with typed descriptions.**
   Use suitable drawing modes, blend modes, texture/filter options and resource
   handles; expose explicit advanced shader/mesh access as an escape hatch.
   Validate counts, offsets, buffer ownership and program/layout compatibility.
   Avoid forcing a breaking change on existing display and GUI consumers.
-- [ ] **Clarify frame and lifecycle operations.** Rename or wrap `render()`
+- [x] **Clarify frame and lifecycle operations.** Rename or wrap `render()`
   according to its actual frame-begin/reset role; document initialization,
   active GL context/thread requirements, window resize/minimization, shutdown,
   and what happens after release or on context loss. Make invalid transitions
@@ -175,7 +175,7 @@ framebuffer validation.
   uniforms and draw steps. Provide one validated submission path and migrate
   current callers incrementally, including GUI and tile batches. Preserve custom
   shaders, render order and post-processing behavior.
-- [ ] **Specify errors and documentation.** Replace inconsistent `trace`,
+- [x] **Specify errors and documentation.** Replace inconsistent `trace`,
   silent no-ops, null returns and thrown strings with a consistent documented
   policy appropriate to the project. Document supported GL version/extensions,
   state ownership, lifetime rules, limits and examples for simple and advanced
