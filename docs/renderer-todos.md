@@ -58,7 +58,7 @@ framebuffer validation.
 
 ## P0 - Correctness and resource safety
 
-- [x] **Keep GL state and the cache consistent.** `uploadData`,
+- [ ] **Keep GL state and the cache consistent.** `uploadData`,
   `orphanAndUploadData` and program creation bind VAOs and finish with VAO 0,
   but `useProgram` may skip rebinding the previously cached program and VAO.
   Invalidate or restore all affected cached state; include VBO, EBO, stride and
@@ -67,14 +67,13 @@ framebuffer validation.
   stride and alternating programs and buffers.
   ([Renderer](../src/Renderer.hx#L264),
   [uploads](../src/Renderer.hx#L832))
-- [x] **Make empty clips actually clip everything.** `setScissor` disables
+- [ ] **Make empty clips actually clip everything.** `setScissor` disables
   clipping for empty or out-of-bounds rectangles, so a disjoint nested
   `pushScissor` can expose the whole target. Represent an enabled empty clip
   separately from no clip; restore it correctly on pop. Recompute or explicitly
   scope clips when the viewport/target changes. Test disjoint, zero-sized,
   offscreen and nested clips, pop, resize and framebuffer switches.
-  Implementation is complete; deterministic GL pixel-readback coverage remains
-  a P1 renderer-regression-test item.
+  Deterministic GL pixel-readback coverage is also required.
   ([Renderer](../src/Renderer.hx#L1065))
 - [ ] **Fail shader creation explicitly.** Compilation/link failure currently
   returns an unregistered `ProgramInfo` with program 0, while callers can try
@@ -200,7 +199,7 @@ framebuffer validation.
   flushes for target, shader, texture capacity, clip, blend and transform
   changes; preserve transparency ordering. Measure draw calls, uploads and
   frame time on representative GUI/sprite/tile workloads before and after.
-- [x] **Make diagnostics trustworthy and useful.** Disabling diagnostics calls
+- [ ] **Make diagnostics trustworthy and useful.** Disabling diagnostics calls
   `beginFrame` after setting `enabled` false, so it does not clear frame
   counters. Triangle counts currently use `count / 3` for every draw mode;
   clarify metrics and resource-count units, and test enable/disable, frame

@@ -1,6 +1,7 @@
 # Renderer Functions
 
-Function inventory for `Renderer` in `haxe-native/src/Renderer.hx`. Helper-class methods in that source file are not included.
+Function inventory for the current public surface of `Renderer` in `haxe-native/src/Renderer.hx`.
+Helper-class methods and proposed APIs are not included.
 
 ## Public functions
 
@@ -12,11 +13,6 @@ Function inventory for `Renderer` in `haxe-native/src/Renderer.hx`. Helper-class
 - `renderUniforms(programInfo, shader)` — Applies the shader's uniform values to the matching program uniforms.
 - `drawElements(mode, count)` — Issues an indexed draw call and updates draw diagnostics.
 - `drawArrays(mode, first, count)` — Issues a non-indexed draw call and updates draw diagnostics.
-- `submit(programInfo, shader, bufferId, mode, count, source, destination, indexed)` — Validates and performs the standard program, buffer, blend, uniform and draw sequence.
-- `pushMatrix()` — Saves a copy of the current Renderer matrix.
-- `popMatrix()` — Restores the previous matrix; returns `false` if the matrix stack is empty.
-- `withFramebuffer(frameBufferId, draw)` — Runs a draw action in a framebuffer and restores the default target on success or failure.
-- `withScissor(x, y, width, height, draw)` — Runs a draw action with a nested scissor and restores the previous clip on success or failure.
 - `createProgramInfo(name, vertexSource, fragmentSource)` — Compiles a shader program, inspects its inputs, creates its vertex array, and registers the resulting program info.
 - `disposeProgramInfo(programInfo)` — Deletes the program's vertex array and shader program.
 - `bindBuffers(bufferId, stride)` — Binds the selected vertex and index buffers.
@@ -34,12 +30,10 @@ Function inventory for `Renderer` in `haxe-native/src/Renderer.hx`. Helper-class
 - `setDepthWrite(enabled)` — Enables or disables writes to the depth buffer.
 - `setBlendMode(enabled)` — Enables or disables blending, using standard alpha factors when enabled.
 - `setScissor(x, y, width, height)` — Sets a top-left-origin clip rectangle, clamped to the current render target.
-- `scissorRect` — Returns a copy of the enabled clip in top-left-origin render-target pixels, or `null` when clipping is disabled.
 - `pushScissor(x, y, width, height)` — Saves the current clip and applies the intersection with the requested rectangle.
 - `popScissor()` — Restores the previous clip; returns `false` if the scissor stack is empty.
 - `disableScissor()` — Disables scissor testing if it is currently enabled.
 - `clearScissorStack()` — Clears saved clips and disables scissor testing.
-- `scissorRect` — Returns a copy of the enabled clip in top-left-origin render-target pixels, or `null` when clipping is disabled.
 - `createFramebuffer(width, height, textureConfigs, useDepthRenderbuffer)` — Creates and registers a framebuffer with the requested texture attachments and optional depth renderbuffer.
 - `getFramebufferTexture(frameBufferId, attachment)` — Returns a framebuffer texture for the specified attachment.
 - `resizeFramebuffer(frameBufferId, width, height)` — Recreates a framebuffer's attachments at the requested size.
@@ -49,6 +43,29 @@ Function inventory for `Renderer` in `haxe-native/src/Renderer.hx`. Helper-class
 - `setViewport(x, y, width, height)` — Sets a top-left-origin viewport within the current render target.
 - `resetViewport()` — Restores the full viewport of the current render target.
 - `updateRenderTargetSize(width, height)` — Updates the viewport dimensions after a render-target or window resize.
+
+## Public properties
+
+- `app` — The application instance associated with the renderer.
+- `frameCount` — The renderer frame counter.
+- `diagnostics` — The renderer diagnostics object.
+- `scissorEnabled` — Whether scissor testing is enabled.
+- `scissorStackDepth` — The number of saved scissor rectangles.
+- `matrix` — The current renderer transform matrix.
+
+## Current limitations
+
+The following names from earlier drafts are proposals, not implemented public
+members of `Renderer`:
+
+- `submit(...)`
+- `pushMatrix()` / `popMatrix()`
+- `withFramebuffer(...)`
+- `withScissor(...)`
+- `scissorRect`
+
+A public `scissorRect` property is not currently implemented. Use
+`scissorEnabled` and `scissorStackDepth` to inspect current scissor state.
 
 ## Private functions
 
@@ -97,5 +114,4 @@ Function inventory for `Renderer` in `haxe-native/src/Renderer.hx`. Helper-class
 - `get_frameCount()` — Returns the current frame count for the `frameCount` property.
 - `get_scissorEnabled()` — Returns whether scissor testing is enabled.
 - `get_scissorStackDepth()` — Returns the number of saved scissor rectangles.
-- `get_scissorRect()` — Returns the enabled clip rectangle as a copy, or `null`.
 - `get_diagnostics()` — Returns the renderer diagnostics object.
