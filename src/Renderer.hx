@@ -72,7 +72,6 @@ class Renderer implements IRenderer {
     public var scissorRect(get, null):Null<ScissorRect>;
     public var released(get, null):Bool;
     public var frameActive(get, null):Bool;
-    public var draw(get, null):Draw2D;
     public var matrix:Matrix = new Matrix();
 
     // Privates
@@ -111,7 +110,6 @@ class Renderer implements IRenderer {
     private var currentEbo:Int = 0;
     private var currentVao:Int = 0;
     private var currentStride:Int = 0;
-    private var __draw2D:Draw2D;
     
     // ===== LIFECYCLE =====
 
@@ -172,10 +170,6 @@ class Renderer implements IRenderer {
         }
         __framebufferStack = [];
         __viewportStack = [];
-        if (__draw2D != null) {
-            __draw2D.release();
-            __draw2D = null;
-        }
 
         for (framebuffer in framebuffers) {
             disposeFramebufferResources(framebuffer, true);
@@ -1681,11 +1675,6 @@ class Renderer implements IRenderer {
         return __frameActive;
     }
 
-    private function get_draw():Draw2D {
-        if (__released) throw "Cannot access the 2D drawing API on a released Renderer";
-        if (__draw2D == null) __draw2D = new Draw2D(this);
-        return __draw2D;
-    }
 
     private function get_diagnostics():RendererDiagnostics {
         return __diagnostics;

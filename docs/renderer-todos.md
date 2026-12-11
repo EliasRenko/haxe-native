@@ -240,7 +240,8 @@ framebuffer validation.
   - `frameActive` exposes whether an explicit frame is active.
   - `uploadStreamingData()` is the clear-name streaming alias; `orphanAndUploadData()` remains compatible.
 - [x] Polish the Draw2D API and typed options
-  - `Draw2D` exposes `rect()`/`rectangle()`, `line()`, `sprite()`, and scoped opacity.
+  - Native TODO: the application-level `Draw2D` convenience API is implemented
+    in `haxe-application`, not `haxe-native`.
   - Typed `BlendMode` presets and raw blend-factor overrides are supported.
 - [x] Clarify submit() as a low-level submission primitive
   - `submit()` validates one standard program/buffer/blend/uniform/draw sequence.

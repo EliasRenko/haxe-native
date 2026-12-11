@@ -27,11 +27,11 @@
 
 Object-specific rendering remains on `DisplayObject`, `Image`, `TileManager`,
 screen passes and application batches. Use `submit()` for the standard
-program/buffer/uniform/draw sequence. Use `renderer.draw` for immediate
-rectangles, lines and sprites.
+program/buffer/uniform/draw sequence. Application projects may provide a
+separate `Draw2D` convenience API for immediate rectangles, lines and sprites.
 
-Immediate drawing is not batched. Callers requiring batching should continue
-using `ColoredBatch`, `LineBatch`, `TileManager` or `UIBatch`.
+Immediate application drawing policy is owned by `haxe-application`; native
+provides no renderer-specific `Draw2D` singleton.
 
 ## Render targets
 
@@ -46,7 +46,7 @@ using `ColoredBatch`, `LineBatch`, `TileManager` or `UIBatch`.
 ## Scoped state
 
 - `withFramebuffer()` restores the previous target and viewport.
-- `renderer.draw.pushOpacity()` / `popOpacity()` / `withOpacity()` scope
+- Application-level `Draw2D` opacity can be scoped in `haxe-application`.
   immediate opacity.
 - Scoped methods restore state even if the draw action throws.
 

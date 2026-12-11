@@ -10,7 +10,8 @@ operations while keeping backend-specific primitives as advanced escape hatches.
 
 - [ ] Keep frame lifecycle as `beginFrame()` and `endFrame()` only.
 - [ ] Mark `render()` as a compatibility alias and document that it begins a frame.
-- [ ] Keep `Draw2D` for rectangles, lines, and textured sprites.
+- [ ] Keep application-level `Draw2D` outside `haxe-native`.
+  - It belongs in `haxe-application`, while native provides only renderer primitives.
 - [ ] Keep `submit()` as the standard validated draw submission path.
 - [ ] Keep scoped framebuffer and opacity state.
 - [ ] Define logical versus backing-pixel coordinates consistently.
@@ -102,8 +103,6 @@ operations while keeping backend-specific primitives as advanced escape hatches.
 ### Batching API
 
 - [x] Batch only compatible 2D draws.
-  - `Draw2D.line()` now batches compatible GL_LINES submissions.
-  - `Draw2D.rect()` and `Draw2D.rectangle()` now use four batched lines.
 - [ ] Define flush boundaries for target, shader, texture, clip, blend, depth,
       transform, and matrix changes.
 - [ ] Preserve draw and transparency order.

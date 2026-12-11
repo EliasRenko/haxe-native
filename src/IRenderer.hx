@@ -18,7 +18,6 @@ interface IRenderer {
     var scissorEnabled(get, never):Bool;
     var released(get, never):Bool;
     var frameActive(get, never):Bool;
-    var draw(get, never):Draw2D;
     var matrix:Matrix;
 
     function beginFrame():Void;
