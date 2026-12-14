@@ -2,6 +2,7 @@ package;
 
 import Renderer;
 import Logger;
+import LogCategory;
 import display.ScreenPass;
 
 class PostProcessing {
@@ -81,7 +82,7 @@ class PostProcessing {
 
         if (activePass != null) {
             Logger.logInfo(
-                Logger.LogCategory.RENDERER,
+                LogCategory.RENDERER,
                 "Selected screen pass " + (__activePassIndex + 1) + "/" + __passes.length
                     + ": " + activePass.label
             );

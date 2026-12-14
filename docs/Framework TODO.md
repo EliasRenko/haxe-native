@@ -115,6 +115,10 @@ operations while keeping backend-specific primitives as advanced escape hatches.
 
 - [ ] Implement `IRenderer` for WebGL before replacing native internals.
 - [ ] Map native resource handles to WebGL objects safely.
+- [x] Add a native classic VAO attribute-binding fallback for systems without
+      `ARB_vertex_attrib_binding`, matching the WebGL2 reference model.
+- [x] Add `-D force_classic_vertex_attrib_binding` to force the classic VAO
+      path for native testing, even when the extension is available.
 - [ ] Define WebGL texture format, unpack, filtering, and alpha behavior.
 - [ ] Define WebGL framebuffer attachment limitations.
 - [ ] Define context-loss restoration for programs, buffers, textures, and

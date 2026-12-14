@@ -278,6 +278,11 @@ The WebGL2 port should distinguish the VAO itself from
 - The native `GL_ARB_vertex_attrib_binding` separated binding APIs
   (`bindVertexBuffer`, `vertexAttribFormat`, and `vertexAttribBinding`) are
   not available through WebGL2.
+- The native renderer also uses classic binding when
+  `GL_ARB_vertex_attrib_binding` is unavailable, providing a working fallback
+  and a direct implementation reference for WebGL2.
+- Native builds can force the classic path with
+  `-D force_classic_vertex_attrib_binding`, even when the extension is loaded.
 - WebGL2 VAOs must store classic vertex-buffer pointer configuration using
   `bindBuffer`, `vertexAttribPointer`/`vertexAttribIPointer`, and
   `enableVertexAttribArray`.

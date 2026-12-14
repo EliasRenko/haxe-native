@@ -185,13 +185,14 @@ class ShaderRegistryMacro {
 
                         validateUniformDefinitions(cls);
 
+                        var webTarget = Context.defined("js");
                         var fragmentSource = getMetadataString(
                             cls,
-                            ":shaderSourceFrag"
+                            webTarget ? ":shaderSourceFragWeb" : ":shaderSourceFrag"
                         );
                         var vertexSource = getMetadataString(
                             cls,
-                            ":shaderSourceVert",
+                            webTarget ? ":shaderSourceVertWeb" : ":shaderSourceVert",
                             false
                         );
                         if (vertexSource == null) {

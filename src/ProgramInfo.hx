@@ -63,7 +63,7 @@ class ProgramInfo {
 		return __program;
 	}
 
-	private function get_vao():GL.GlUInt {
+	private function get_vao():Int {
 		return __vao;
 	}
 

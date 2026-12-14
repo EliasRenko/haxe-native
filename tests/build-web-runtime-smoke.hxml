@@ -1,0 +1,6 @@
+-cp src
+-cp tests
+-main WebRuntimeSmoke
+-js bin/web-runtime-smoke.js
+-debug
+-dce std
