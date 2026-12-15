@@ -47,14 +47,6 @@ private class WebBuffers {
     }
 }
 
-private class WebTextureResource {
-    public var texture:js.html.webgl.Texture;
-
-    public function new(texture:js.html.webgl.Texture) {
-        this.texture = texture;
-    }
-}
-
 private class WebFramebufferResource {
     public var framebuffer:js.html.webgl.Framebuffer;
     public var depthRenderbuffer:Renderbuffer;
@@ -103,7 +95,7 @@ class Renderer implements IRenderer {
     private var __nextTextureId:Int = 1;
     private var __nextFramebufferId:Int = 1;
     private var __buffers:Map<Int, WebBuffers> = new Map();
-    private var __textures:Map<Int, WebTextureResource> = new Map();
+    private var __textures:Array<js.html.webgl.Texture> = [];
     private var __framebuffers:Map<Int, WebFramebufferResource> = new Map();
     private var __activeFramebufferId:Int = -1;
     private var __uniformLocations:Map<String, UniformLocation> = new Map();
@@ -148,9 +140,9 @@ class Renderer implements IRenderer {
         }
         for (bufferId in __buffers.keys()) deleteBuffers(bufferId);
         for (framebufferId in __framebuffers.keys()) disposeFramebuffer(framebufferId);
-        for (textureId in __textures.keys()) {
-            var resource = __textures.get(textureId);
-            if (resource != null) __context.deleteTexture(resource.texture);
+        for (textureId in 1...__textures.length) {
+            var texture = __textures[textureId];
+            if (texture != null) __context.deleteTexture(texture);
         }
         __programInfos = null;
         __activeProgram = null;
@@ -505,7 +497,7 @@ class Renderer implements IRenderer {
         __context.bindTexture(RenderingContext.TEXTURE_2D, null);
 
         var id = __nextTextureId++;
-        __textures.set(id, new WebTextureResource(glTexture));
+        __textures[id] = glTexture;
         var texture:Texture = {
             id: id,
             width: textureData.width,
@@ -534,7 +526,7 @@ class Renderer implements IRenderer {
         __context.bindTexture(RenderingContext.TEXTURE_2D, null);
 
         var id = __nextTextureId++;
-        __textures.set(id, new WebTextureResource(glTexture));
+        __textures[id] = glTexture;
         return {
             id: id,
             width: width,
@@ -549,10 +541,10 @@ class Renderer implements IRenderer {
     public function disposeTexture(texture:Texture):Void {
         if (texture == null || texture.disposed == true) return;
         if (texture.owner != null && texture.owner != this) throw "Cannot dispose a texture owned by another Renderer";
-        var resource = __textures.get(texture.id);
+        var resource = __textures[texture.id];
         if (resource != null) {
-            __context.deleteTexture(resource.texture);
-            __textures.remove(texture.id);
+            __context.deleteTexture(resource);
+            __textures[texture.id] = null;
         }
         texture.disposed = true;
         texture.id = 0;
@@ -590,7 +582,7 @@ class Renderer implements IRenderer {
                 __context.framebufferTexture2D(RenderingContext.FRAMEBUFFER, config.attachment, RenderingContext.TEXTURE_2D, glTexture, 0);
 
                 var textureId = __nextTextureId++;
-                __textures.set(textureId, new WebTextureResource(glTexture));
+                __textures[textureId] = glTexture;
                 resource.textures.push({
                     attachment: config.attachment,
                     texture: {
@@ -646,9 +638,9 @@ class Renderer implements IRenderer {
         if (resource == null) throw "Framebuffer not found: " + frameBufferId;
         if (__activeFramebufferId == frameBufferId) throw "Cannot resize a bound framebuffer";
         for (texture in resource.textures) {
-            var textureResource = __textures.get(texture.texture.id);
-            if (textureResource != null) __context.deleteTexture(textureResource.texture);
-            __textures.remove(texture.texture.id);
+            var textureResource = __textures[texture.texture.id];
+            if (textureResource != null) __context.deleteTexture(textureResource);
+            __textures[texture.texture.id] = null;
         }
         if (resource.depthRenderbuffer != null) __context.deleteRenderbuffer(resource.depthRenderbuffer);
         __context.deleteFramebuffer(resource.framebuffer);
@@ -694,9 +686,9 @@ class Renderer implements IRenderer {
         if (resource == null) return;
         if (__activeFramebufferId == frameBufferId) throw "Cannot dispose a bound framebuffer";
         for (texture in resource.textures) {
-            var textureResource = __textures.get(texture.texture.id);
-            if (textureResource != null) __context.deleteTexture(textureResource.texture);
-            __textures.remove(texture.texture.id);
+            var textureResource = __textures[texture.texture.id];
+            if (textureResource != null) __context.deleteTexture(textureResource);
+            __textures[texture.texture.id] = null;
             texture.texture.disposed = true;
             texture.texture.id = 0;
         }
@@ -846,10 +838,10 @@ class Renderer implements IRenderer {
         if (__released) throw "Cannot bind textures on a released Renderer";
         if (texture.disposed == true || texture.id <= 0) throw "Cannot bind a disposed Texture";
         if (texture.owner != null && texture.owner != this) throw "Cannot use a texture owned by another Renderer";
-        var resource = __textures.get(texture.id);
+        var resource = __textures[texture.id];
         if (resource == null) throw "Texture uniform does not belong to this WebGL2 renderer";
         __context.activeTexture(RenderingContext.TEXTURE0 + textureUnit);
-        __context.bindTexture(texture.target, resource.texture);
+        __context.bindTexture(texture.target, resource);
     }
 
     private function compileShader(type:Int, source:String):Shader {
