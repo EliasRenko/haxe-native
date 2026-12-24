@@ -1,8 +1,8 @@
 package backend.web;
 
 import js.Browser;
-import api.LogPriority;
-import api.LogCategory;
+import LogPriority;
+import LogCategory;
 
 class Logger {
     public static var active:Bool = true;

@@ -1,7 +1,9 @@
 package;
 
-typedef Runtime = api.Runtime;
-
 #if cpp
-typedef PathInfo = backend.native.Runtime.PathInfo;
+typedef Runtime = backend.native.Runtime;
+#elseif js
+typedef Runtime = backend.web.Runtime;
+#else
+    #error "Runtime supports only C++ and JavaScript targets."
 #end

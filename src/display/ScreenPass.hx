@@ -1,8 +1,8 @@
 package display;
 
-import GL;
 import Renderer;
 import types.BlendFactors;
+import types.DrawingMode;
 import data.Vertices;
 import data.Indices;
 import data.Shader;
@@ -27,7 +27,10 @@ abstract class ScreenPass extends DisplayObject {
         this.width = width;
         this.height = height;
         this.label = label;
-        __sourceAttachment = sourceAttachment != null ? sourceAttachment : GL.COLOR_ATTACHMENT0;
+	    if (textureConfigs == null || textureConfigs.length == 0) {
+	        throw "ScreenPass requires at least one texture attachment";
+	    }
+	    __sourceAttachment = sourceAttachment != null ? sourceAttachment : textureConfigs[0].attachment;
         var vertices = new Vertices([
             -1.0,  1.0,  0.0, 1.0,
             -1.0, -1.0,  0.0, 0.0,
@@ -46,7 +49,7 @@ abstract class ScreenPass extends DisplayObject {
         }
         refreshSourceTexture(renderer);
 
-        mode = GL.TRIANGLES;
+        mode = DrawingMode.TRIANGLES;
 
         __needsBufferUpdate = true;
         

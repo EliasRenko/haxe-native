@@ -7,6 +7,8 @@ import data.Indices;
 import math.Matrix;
 import shaders.TexturedShader;
 import ds.SlotArray;
+import types.BlendFactors;
+import types.DrawingMode;
 
 enum abstract TileUpdateMode(Int) {
     var Static;
@@ -51,10 +53,10 @@ class TileManager extends DisplayObject {
         __tiles = new SlotArray<Tile>(capacity);
 		super(renderer, new Vertices([]), generateIndices(capacity));
 
-		mode = GL.TRIANGLES;
+		mode = DrawingMode.TRIANGLES;
 		blending = {
-			source: GL.ONE,
-			destination: GL.ONE_MINUS_SRC_ALPHA
+			source: BlendFactors.ONE,
+			destination: BlendFactors.ONE_MINUS_SRC_ALPHA
 		};
 
 		this.texture = texture;

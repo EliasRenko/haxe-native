@@ -60,6 +60,7 @@ class Runtime {
         #else
         Logger.initialize(false);
         #end
+        
         parent.appendChild(element);
         canvas = element;
         context = gl;
@@ -197,6 +198,7 @@ class Runtime {
         __onVisibility = function(_:Dynamic):Void {
             if (Browser.document.hidden) willEnterBackground(); else didEnterForeground();
         };
+        
         Browser.window.addEventListener("paste", __onPaste);
         Browser.window.addEventListener("focus", __onWindowFocus);
         Browser.window.addEventListener("blur", __onWindowBlur);

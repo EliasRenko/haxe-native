@@ -1,0 +1,36 @@
+{
+    "haxe.configurations": [
+        {
+            "label": "JavaScript",
+            "args": [
+                "-cp",
+                "src",
+                "-cp",
+                "tests",
+                "-main",
+                "WebRuntimeSmoke",
+                "-js",
+                "bin/web-runtime-smoke.js",
+                "-dce",
+                "std"
+            ],
+            "files": [
+                "src/backend/web/**/*.hx",
+                "tests/**/*web*.hx"
+            ]
+        },
+        {
+            "label": "C++",
+            "args": [
+                "-cp",
+                "src",
+                "-cpp",
+                "bin/native"
+            ],
+            "files": [
+                "src/backend/native/**/*.hx",
+                "src/GL.hx"
+            ]
+        }
+    ]
+}

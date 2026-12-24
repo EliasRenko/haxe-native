@@ -1,8 +1,8 @@
 package backend.native;
 
 import SDL;
-import api.LogPriority;
-import api.LogCategory;
+import LogPriority;
+import LogCategory;
 
 class Logger {
 
