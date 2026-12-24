@@ -1,4 +1,4 @@
-package;
+package types;
 
 enum abstract LogPriority(Int) from Int to Int {
     var INVALID = -1;

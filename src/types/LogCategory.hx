@@ -1,4 +1,4 @@
-package;
+package types;
 
 enum abstract LogCategory(Int) from Int to Int {
     var APP = 0;

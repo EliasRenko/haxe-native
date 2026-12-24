@@ -2,7 +2,7 @@ package;
 
 import Renderer;
 import Logger;
-import LogCategory;
+import types.LogCategory;
 import display.ScreenPass;
 
 class PostProcessing {

@@ -10,7 +10,7 @@ import js.html.ClipboardEvent;
 import js.html.webgl.WebGL2RenderingContext;
 import haxe.io.Bytes;
 import Logger;
-import LogCategory;
+import types.LogCategory;
 import ScanCode;
 
 class Runtime {

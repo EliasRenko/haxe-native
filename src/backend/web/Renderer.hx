@@ -1,12 +1,17 @@
 package backend.web;
 
-import api.IRenderer;
-import haxe.io.UInt8Array;
-import js.lib.Uint8Array;
 import js.html.webgl.WebGL2RenderingContext;
 import js.html.webgl.RenderingContext;
 import js.html.webgl.Program;
 import js.html.webgl.Shader;
+import js.html.webgl.Buffer;
+import js.html.webgl.Renderbuffer;
+import js.html.webgl.VertexArrayObject;
+import js.html.webgl.UniformLocation;
+import js.lib.Uint8Array;
+
+import api.IRenderer;
+import haxe.io.UInt8Array;
 import math.Matrix;
 import data.AttributeInfo;
 import data.UniformInfo;
@@ -20,11 +25,6 @@ import types.BlendFactors;
 import types.BlendMode;
 import types.DrawingMode;
 import Framebuffer;
-
-import js.html.webgl.Buffer;
-import js.html.webgl.Renderbuffer;
-import js.html.webgl.VertexArrayObject;
-import js.html.webgl.UniformLocation;
 
 private typedef ShaderDefinition = {
     final name:String;
